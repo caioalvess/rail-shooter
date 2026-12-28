@@ -1,0 +1,40 @@
+# Rail Shooter
+
+Protótipo de jogo de tiro de fliperama em que o iPhone é a arma e a TV é a tela. Sem aplicativo: o celular lê um QR code e a mira funciona pelo giroscópio.
+
+Nesta fase existe só a jogabilidade: alvos, mira e tiro.
+
+## Como rodar
+
+Precisa de Windows, Google Chrome e Node 20 ou mais novo.
+
+1. `npm install`
+2. Baixe o [cloudflared](https://github.com/cloudflare/cloudflared/releases) para Windows e salve em `bin/cloudflared.exe`
+3. Abra `Jogar.bat` para usar o monitor ou `Jogar na TV.bat` para usar a TV no HDMI
+4. Leia o QR code com o celular na mesma rede Wi-Fi e atire nos dois cantos que aparecem na tela
+
+Na TV, ligue o Modo Jogo. O script deixa só a TV ligada, na maior taxa de atualização próxima de 1080p, e devolve a configuração anterior quando o jogo fecha.
+
+| Tecla | O que faz |
+| --- | --- |
+| `C` | Recalibra |
+| `F` | Tela cheia |
+| `D` | Mostra dados de diagnóstico |
+| `+` e `-` | Ajustam a compensação do atraso da tela |
+
+## Como funciona
+
+- O Safari só libera o sensor de movimento em HTTPS, por isso a página do celular chega por um túnel da Cloudflare. A mira vai direto pelo Wi-Fi, via WebRTC. O túnel fica de reserva.
+- Cada tiro vai pelos dois caminhos e a tela descarta o repetido.
+- Os dois tiros de calibração dão o centro e o tamanho da tela em graus. A proporção da tela corrige o erro de cada tiro.
+- O filtro da mira segura o tremor da mão parada e solta quando ela se move rápido. Falhas curtas do Wi-Fi viram um deslize, sem salto.
+- O tiro é julgado pelo que o jogador via na tela naquele instante.
+- Enquanto o jogo roda, o Windows adia a busca por redes Wi-Fi, que trava a conexão.
+- O túnel continua vivo depois que o jogo fecha, então reabrir mostra o mesmo QR code na hora.
+
+As partidas ficam gravadas em `logs/`, só no computador. Os scripts em `test/` leem essas gravações para medir atraso e precisão.
+
+## Testes
+
+- `npm test`: cálculos da mira
+- `npm run e2e`: jogo completo com um celular simulado (usa o Playwright instalado em `../bancada-visual`)

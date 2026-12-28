@@ -1,0 +1,20 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Arma</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none;background:#111;color:#fff;font:600 20px/1.35 system-ui}
+body{position:fixed;inset:0}
+button{font:inherit;color:inherit;border:0}
+#start{position:absolute;inset:0;width:100%;background:#1a5fd0;font-size:34px;z-index:2;padding:24px}
+#top{position:absolute;top:env(safe-area-inset-top);left:0;right:0;display:flex;gap:8px;padding:8px}
+#top button{flex:1;height:56px;background:#333;border-radius:10px;font-size:17px}
+#top #less,#top #more{flex:0 0 56px;font-size:28px}
+#top button:active{background:#666}
+#fire{position:absolute;inset:calc(env(safe-area-inset-top) + 72px) 0 0;display:grid;place-items:center;text-align:center;padding:24px;background:#1c1c1c}
+#fire.hot{background:#c43d12}
+[hidden]{display:none!important}
+</style>
+<button id="start">Tocar para começar</button>
+<div id="top"><button id="center">Centralizar</button><button id="recal">Recalibrar</button><button id="less" aria-label="Diminuir sensibilidade">−</button><button id="more" aria-label="Aumentar sensibilidade">+</button></div>
+<div id="fire" role="button" aria-label="Atirar"><span id="msg" role="status">Conectando…</span></div>
+<script type="module" src="/phone.js"></script></html>
