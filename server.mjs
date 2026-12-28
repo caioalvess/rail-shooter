@@ -16,6 +16,8 @@ const LOCAL_ONLY = process.argv.includes('--local');
 let KEY = crypto.randomBytes(6).toString('hex');
 const FILES = { '/': 'screen.html', '/play': 'phone.html', '/screen.js': 'screen.js', '/phone.js': 'phone.js', '/aim.js': 'aim.js',
   '/stage.js': 'stage.js', '/stage1.js': 'stage1.js', '/practice.js': 'practice.js', '/view.js': 'view.js',
+  '/hands.js': 'hands.js', '/models/hand-left.glb': 'models/hand-left.glb', '/models/hand-right.glb': 'models/hand-right.glb',
+  ...Object.fromEntries(['loaders/GLTFLoader.js', 'utils/BufferGeometryUtils.js', 'utils/SkeletonUtils.js'].map((f) => [`/jsm/${f}`, `../node_modules/three/examples/jsm/${f}`])),
   '/three.module.js': '../node_modules/three/build/three.module.js', '/three.core.js': '../node_modules/three/build/three.core.js' };
 const PHONE = new Set(['/play', '/phone.js', '/aim.js']);
 let screen = null, phone = null, link = null, qrShown = false;
@@ -28,7 +30,7 @@ const server = http.createServer((req, res) => {
   if (p === '/status' && !viaTunnel(req)) return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ link: Boolean(link), screen: Boolean(screen), qrShown, phone: Boolean(phone) }));
   const f = FILES[p];
   if (!f || (viaTunnel(req) && !PHONE.has(p))) return res.writeHead(404).end();
-  res.writeHead(200, { 'Content-Type': f.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.writeHead(200, { 'Content-Type': f.endsWith('.glb') ? 'model/gltf-binary' : f.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
   fs.createReadStream(path.join(ROOT, 'public', f)).pipe(res);
 });
 

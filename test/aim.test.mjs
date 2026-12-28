@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pointing, calibrate, project, Tracker, Trail, EdgeSlip, CORNERS, level, sensitivity, DIP } from '../public/aim.js';
+import { pointing, calibrate, project, Tracker, Trail, EdgeSlip, CORNERS, level, sensitivity, DIP, rolling } from '../public/aim.js';
 const D = 180 / Math.PI;
 const aimAt = (u, v, d, yaw0 = 0) => { const x = u - 0.5, y = (0.5 - v) * 9 / 16; return { yaw: yaw0 + Math.atan2(x, d) * D, pitch: Math.atan2(y, Math.hypot(x, d)) * D }; };
 
@@ -132,4 +132,9 @@ test('dipping the phone to reload fires once and leaves the aim where it was', (
 test('aiming low without reaching the floor never reloads', () => {
   const cal = { yaw: 0, pitch: 0, halfYaw: 20, halfPitch: 11 }, slip = new EdgeSlip(DIP);
   for (let i = 0; i < 100; i++) { slip.update(cal, 0, -23 * Math.sin(i / 100 * Math.PI), 8); assert.ok(!slip.down); }
+});
+
+test('wrist twist is read without a jump when the sensor flips', () => {
+  assert.equal(rolling(10, 35), 35); assert.equal(rolling(10, -60), -60);
+  assert.ok(Math.abs(rolling(10, 89) - rolling(170, -89)) < 3);
 });

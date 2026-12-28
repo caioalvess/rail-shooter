@@ -1,4 +1,5 @@
-import * as THREE from './three.module.js';
+import * as THREE from 'three';
+import { Hands } from './hands.js';
 import { RULES } from './stage.js';
 
 const RAD = Math.PI / 180;
@@ -10,13 +11,14 @@ export class View {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.camera = new THREE.PerspectiveCamera(RULES.fov, 1, 0.1, 120);
     this.camera.rotation.order = 'YXZ';
+    this.hands = new Hands(); this.gl.autoClear = false;
     this.cube = new THREE.BoxGeometry(1, 1, 1);
     this.ball = new THREE.IcosahedronGeometry(1, 2);
     this.disc = new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2);
     this.shade = new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.3, depthWrite: false });
   }
 
-  resize(w, h, ratio) { this.gl.setPixelRatio(ratio); this.gl.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
+  resize(w, h, ratio) { this.gl.setPixelRatio(ratio); this.gl.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.hands.camera.aspect = w / h; this.hands.camera.updateProjectionMatrix(); }
 
   load(stage) {
     this.scene = new THREE.Scene();
@@ -73,7 +75,7 @@ export class View {
 
   face(root) { root.rotation.y = Math.atan2(this.camera.position.x - root.position.x, this.camera.position.z - root.position.z); }
 
-  render(stage) {
+  render(stage, hands) {
     const c = stage.camera(), t = stage.time;
     this.camera.position.set(c.x, c.y, c.z); this.camera.rotation.set(c.pitch * RAD, -c.yaw * RAD, 0);
     for (const [e, root] of this.actors) if (!stage.enemies.includes(e)) { this.drop(root); this.actors.delete(e); }
@@ -101,6 +103,7 @@ export class View {
       root.userData.body.position.y = -corpse.low * (1 - k);
       root.userData.body.rotation.x = -k * k * 1.5;
     }
-    this.gl.render(this.scene, this.camera);
+    this.gl.clear(); this.gl.render(this.scene, this.camera);
+    if (hands) { this.hands.update({ ...hands, moving: stage.phase === 'move', dry: !stage.ammo }); this.gl.clearDepth(); this.gl.render(this.hands.scene, this.hands.camera); }
   }
 }

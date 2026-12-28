@@ -29,6 +29,7 @@ Na TV, ligue o Modo Jogo. O script deixa só a TV ligada, na maior taxa de atual
 | `F` | Tela cheia |
 | `T` | Alterna entre a fase e o treino de alvos |
 | `R` | Recarrega |
+| `H` | Mostra ou esconde as mãos |
 | `D` | Mostra dados de diagnóstico |
 | `+` e `-` | Ajustam a compensação do atraso da tela |
 
@@ -43,6 +44,10 @@ Na TV, ligue o Modo Jogo. O script deixa só a TV ligada, na maior taxa de atual
 - O túnel continua vivo depois que o jogo fecha, então reabrir mostra o mesmo QR code na hora.
 
 As partidas ficam gravadas em `logs/`, só no computador. Os scripts em `test/` leem essas gravações para medir atraso e precisão.
+
+## Créditos
+
+Mãos 3D: modelo `generic-hand` do projeto [webxr-input-profiles](https://github.com/immersive-web/webxr-input-profiles). Licença em `public/models/LICENSE.md`.
 
 ## Testes
 

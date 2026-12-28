@@ -8,6 +8,8 @@ export function pointing(alpha, beta) {
   return { yaw: Math.atan2(x, y) / RAD, pitch: Math.asin(clamp(z, -1, 1)) / RAD };
 }
 
+export function rolling(beta, gamma) { return wrap(Math.cos(beta * RAD) < 0 ? gamma + 180 : gamma); }
+
 export const CORNERS = [{ x: 0.1, y: 0.12 }, { x: 0.9, y: 0.88 }];
 
 export function calibrate(tl, br) {

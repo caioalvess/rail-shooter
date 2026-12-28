@@ -1,4 +1,4 @@
-import { Tracker, Trail, EdgeSlip, DIP, CORNERS, calibrate, level, sensitivity, project } from './aim.js';
+import { Tracker, Trail, EdgeSlip, DIP, CORNERS, calibrate, level, sensitivity, project, wrap } from './aim.js';
 import { Stage, RULES } from './stage.js';
 import { Practice } from './practice.js';
 import { View } from './view.js';
@@ -23,7 +23,7 @@ try { span = TV ? null : JSON.parse(store.get('span') ?? 'null'); } catch {}
 let sens = Number(store.get('sens')) || (TV ? 1 : 1.15), sensShown = 0;
 const fromSpan = () => sensitivity(level({ yaw: 0, pitch: 0, ...span }, innerWidth / innerHeight), sens);
 let mode = 'join', cal = span && fromSpan(), aligned = false, firstCorner = null, mouse = false, connected = false, centering = false, notice = '', debug = false;
-let cursor = { x: 0.5, y: 0.5 }, clock = 0, prev = performance.now(), fx = [], buttons = [], lockUntil = 0, holdUntil = 0, wasDown = false, hurtAt = -1e9, emptyAt = -1e9, session = null;
+let cursor = { x: 0.5, y: 0.5 }, clock = 0, prev = performance.now(), fx = [], buttons = [], lockUntil = 0, holdUntil = 0, wasDown = false, roll = 0, rollBase = null, castAt = -1e9, showHands = true, hurtAt = -1e9, emptyAt = -1e9, session = null;
 const seen = new Set();
 
 let rec = [];
@@ -60,10 +60,10 @@ async function onMessage(m) {
   const now = performance.now();
   if (m.k === 'a') {
     note('a', m.q, m.e, m.x, isDirect() ? 1 : 0, m.s[m.s.length - 1]);
-    for (const [t, y, p] of m.s) {
+    for (const [t, y, p, r] of m.s) {
       if (tracker.last && t <= tracker.last.t) continue;
       if (tracker.last) tel.sensor = Math.max(tel.sensor, t - tracker.last.t);
-      tracker.push(t, y, p, now);
+      tracker.push(t, y, p, now); roll = r ?? 0; rollBase ??= roll;
       tel.n++;
     }
     if (lastArrival) tel.net = Math.max(tel.net, now - lastArrival);
@@ -135,7 +135,7 @@ function press(a) { const b = clock > lockUntil && buttonAt(a); if (b) { sounds.
 
 function recenter(t) {
   const s = tracker.steady(t);
-  if (s && cal) { cal.yaw = s.yaw; cal.pitch = s.pitch; aligned = true; slip.reset(); }
+  if (s && cal) { rollBase = roll; cal.yaw = s.yaw; cal.pitch = s.pitch; aligned = true; slip.reset(); }
   return Boolean(s && cal);
 }
 
@@ -163,7 +163,7 @@ function onAction(m, now) {
     span = { halfYaw: cal.halfYaw, halfPitch: cal.halfPitch };
     store.set('span', JSON.stringify(span));
     cal = { ...fromSpan(), yaw: cal.yaw, pitch: cal.pitch };
-    aligned = true; slip.reset();
+    aligned = true; slip.reset(); rollBase = roll;
     return proceed();
   }
   if (mode === 'center') { if (recenter(m.t)) { sounds.hit(); proceed(); } return; }
@@ -196,8 +196,8 @@ function shoot(seenAt, now) {
   if (h.result === 'empty') { emptyAt = now; return; }
   if (h.result === 'none') return;
   if (!game.ammo) quick({ k: 'ammo', n: 0 });
-  sounds.gun();
-  fx.push({ p: h.p, t: now, text: h.points && (h.part === 'head' ? `Cabeça +${h.points}` : `+${h.points}`), dull: h.result === 'clink' });
+  sounds.gun(); castAt = now;
+  fx.push({ ray: showHands, p: h.p, t: now, text: h.points && (h.part === 'head' ? `Cabeça +${h.points}` : `+${h.points}`), dull: h.result === 'clink' });
 }
 
 let audio, hiss;
@@ -296,7 +296,7 @@ function frame() {
 
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const world = !practice && game && ['play', 'over', 'center'].includes(mode);
-  if (world) { view.render(game); g.clearRect(0, 0, W, H); } else { g.fillStyle = '#15181d'; g.fillRect(0, 0, W, H); }
+  if (world) { view.render(game, showHands && mode === 'play' && { x: cursor.x, y: cursor.y, twist: mouse ? roll : wrap(roll - (rollBase ?? 0)), down: slip.down, cast: castAt, now, dt }); g.clearRect(0, 0, W, H); } else { g.fillStyle = '#15181d'; g.fillRect(0, 0, W, H); }
   if (world && (mode !== 'play' || centering)) { g.fillStyle = '#15181dbb'; g.fillRect(0, 0, W, H); }
 
   if (mode === 'corner0' || mode === 'corner1') {
@@ -333,6 +333,7 @@ function frame() {
     if (f.p && q.depth < 0.3) continue;
     g.globalAlpha = 1 - k; g.lineWidth = 4; g.strokeStyle = f.text ? '#ffd23f' : f.dull ? '#7fb8ff' : '#e6eaf0';
     if (f.bolt) { g.strokeStyle = '#ff4030'; g.lineWidth = H * 0.012 * (1 - k); g.beginPath(); g.moveTo(x, y); g.lineTo(W / 2, H); g.stroke(); g.globalAlpha = 1; continue; }
+    if (f.ray && now - f.t < 110) { const a = 1 - (now - f.t) / 110, from = view.hands.muzzle(); g.globalAlpha = a; g.lineCap = 'round'; for (const [w, c] of [[0.022, '#3aa2ff66'], [0.007, '#e8f5ff']]) { g.lineWidth = w * H * a; g.strokeStyle = c; g.beginPath(); g.moveTo(from.x * W, from.y * H); g.lineTo(x, y); g.stroke(); } g.globalAlpha = 1 - k; g.lineWidth = 4; g.strokeStyle = f.text ? '#ffd23f' : '#e6eaf0'; }
     g.beginPath(); g.arc(x, y, (f.r ?? 0.015) * H * (1 + k), 0, 7); g.stroke();
     if (f.text) text(f.text, x, y - H * (0.06 + 0.04 * k), 0.04);
     g.globalAlpha = 1;
@@ -369,6 +370,7 @@ addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('keydown', (e) => {
   if (e.key === 'm' && mode === 'join') { mouse = true; newGame(); }
   if (e.key === 'r') reload();
+  if (e.key === 'h') showHands = !showHands;
   if (e.key === 't') { practice = !practice; game = null; if (mode === 'play' || mode === 'over') newGame(); }
   if (e.key === 'd') debug = !debug;
   if (e.key === 'c' && connected) onAction({ k: 'recal' });
@@ -378,6 +380,7 @@ addEventListener('keydown', (e) => {
 
 if (query.has('test')) window.__game = {
   get game() { return game; },
+  view, set roll(v) { roll = v; },
   get s() {
     const base = { mode, cal, aligned, sens, cursor, direct: isDirect(), rtt, hz: samples.length, W, H, stats: game?.stats };
     if (practice) return { ...base, targets: game ? game.targets.map((t) => ({ ...game.where(t, game.time, W, H), r: t.r * H, amp: t.amp })) : [] };

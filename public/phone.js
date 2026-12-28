@@ -1,4 +1,4 @@
-import { pointing } from './aim.js';
+import { pointing, rolling } from './aim.js';
 const $ = (id) => document.getElementById(id);
 const key = new URLSearchParams(location.search).get('k');
 let ws, pc, aimCh, ctlCh, seq = 0, started = false, gotMotion = false, audio, lock, replaced = false, dry = false;
@@ -18,7 +18,7 @@ function onOrientation(e) {
   if (e.alpha == null || e.beta == null) return;
   gotMotion = true;
   const p = pointing(e.alpha, e.beta);
-  recent = [...recent.slice(-2), [performance.now(), +p.yaw.toFixed(4), +p.pitch.toFixed(4)]];
+  recent = [...recent.slice(-2), [performance.now(), +p.yaw.toFixed(4), +p.pitch.toFixed(4), +rolling(e.beta, e.gamma ?? 0).toFixed(1)]];
   const s = JSON.stringify({ k: 'a', s: recent, q: ++packet, e: Math.round(e.timeStamp), x: dropped });
   const d = direct(aimCh);
   if ((d ? aimCh : ws)?.bufferedAmount < 2000) { if (d) aimCh.send(s); else viaWs(s); } else dropped++;
