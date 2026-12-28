@@ -15,7 +15,7 @@ try {
   for (const [n, p] of [['tv', tv], ['phone', ph]]) { p.on('pageerror', (e) => errors.push(`${n}: ${e.message}`)); p.on('console', (m) => m.type() === 'error' && !/404/.test(m.text()) && errors.push(`${n}: ${m.text()}`)); }
   const st = () => tv.evaluate(() => window.__game.s);
   await tv.addInitScript(() => { localStorage[`${screen.width}x${screen.height}:sens`] ??= '1'; });
-  await tv.goto('http://localhost:8099/?test=16000'); await tv.waitForSelector('#qr svg'); await tv.screenshot({ path: 'test/shots/1-join.png' });
+  await tv.goto('http://localhost:8099/?practice&test=16000'); await tv.waitForSelector('#qr svg', { timeout: 8000 }); await tv.screenshot({ path: 'test/shots/1-join.png' });
   await ph.goto(url); await ph.screenshot({ path: 'test/shots/2-phone-start.png' });
   await ph.tap('#start');
   await ph.evaluate(() => {
@@ -57,8 +57,8 @@ try {
   await ph.waitForTimeout(400); await fire(); await until((x) => x.mode === 'play', 'one-shot play'); console.log('second session needs one shot: ok');
   const x0 = (await st()).cal.halfYaw; await ph.tap('#more'); await until((x) => x.sens === 1.1 && x.cal.halfYaw < x0, 'sens up'); await ph.tap('#less'); await until((x) => x.sens === 1 && Math.abs(x.cal.halfYaw - x0) < 1e-6, 'sens down'); console.log('sensitivity buttons: ok');
   await ph.tap('#recal'); await until((x) => x.mode === 'corner0', 'recal');
-  await tv.goto('http://localhost:8099/?test=16000&tv'); await ph.reload(); await ph.tap('#start'); await until((x) => x.mode === 'corner0', 'tv calibrates'); console.log('TV always asks for its own calibration: ok');
-  await tv.goto('http://localhost:8099/?test=16000');
-  await ph.close(); await tv.reload(); await tv.waitForSelector('#qr svg'); await tv.mouse.click(700, 400); assert.equal((await st()).mode, 'join'); await tv.keyboard.press('m'); await until((x) => x.mode === 'play', 'mouse'); await tv.mouse.click(300, 300); assert.equal((await st()).stats.shots, 1); console.log('mouse: ok');
+  await tv.goto('http://localhost:8099/?practice&test=16000&tv'); await ph.reload(); await ph.tap('#start'); await until((x) => x.mode === 'corner0', 'tv calibrates'); console.log('TV always asks for its own calibration: ok');
+  await tv.goto('http://localhost:8099/?practice&test=16000');
+  await ph.close(); await tv.reload(); await tv.waitForSelector('#qr svg', { timeout: 8000 }); await tv.mouse.click(700, 400); assert.equal((await st()).mode, 'join'); await tv.keyboard.press('m'); await until((x) => x.mode === 'play', 'mouse'); await tv.mouse.click(300, 300); assert.equal((await st()).stats.shots, 1); console.log('mouse: ok');
   assert.deepEqual(errors, []); console.log('ALL OK');
 } catch (e) { console.error(e, errors); process.exitCode = 1; } finally { await browser?.close(); srv.kill(); }

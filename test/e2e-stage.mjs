@@ -1,0 +1,80 @@
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+const { chromium } = createRequire(new URL('../../bancada-visual/package.json', import.meta.url))('playwright');
+fs.mkdirSync('test/shots', { recursive: true });
+const PORT = '8098', srv = spawn(process.execPath, ['server.mjs', '--local'], { env: { ...process.env, PORT } });
+const errors = [];
+let browser;
+try {
+  const url = await new Promise((r) => srv.stdout.on('data', (d) => { const m = String(d).match(/http:\S+\/play\?k=\w+/); if (m) r(m[0]); }));
+  browser = await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
+  const tv = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+  const ph = await (await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true })).newPage();
+  for (const [n, p] of [['tv', tv], ['phone', ph]]) { p.on('pageerror', (e) => errors.push(`${n}: ${e.message}`)); p.on('console', (m) => m.type() === 'error' && !/404/.test(m.text()) && errors.push(`${n}: ${m.text()}`)); }
+  const st = () => tv.evaluate(() => window.__game.s), nap = (ms) => new Promise((r) => setTimeout(r, ms));
+  const shot = (name) => tv.screenshot({ path: `test/shots/${name}.png` });
+  const until = async (f, what, ms = 10000) => { const e = Date.now() + ms; for (;;) { const s = await st(); if (f(s)) return s; if (Date.now() > e) throw new Error('timeout ' + what + JSON.stringify(s)); await nap(20); } };
+  await tv.goto(`http://localhost:${PORT}/?tv&test`); await tv.waitForSelector('#qr svg', { timeout: 8000 });
+  await ph.goto(url); await ph.tap('#start');
+  await ph.evaluate(() => {
+    window.aim = { u: 0.5, v: 0.5 }; const cur = { u: 0.5, v: 0.5 };
+    setInterval(() => {
+      cur.u += (aim.u - cur.u) * 0.35; cur.v += (aim.v - cur.v) * 0.35;
+      const x = cur.u - 0.5, y = (0.5 - cur.v) * 9 / 16, D = 180 / Math.PI, n = () => (Math.random() - 0.5) * 0.06;
+      dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: ((-170 - Math.atan2(x, 1.5) * D) % 360 + 360) % 360 + n(), beta: 12 + Math.atan2(y, Math.hypot(x, 1.5)) * D + n(), gamma: 35 }));
+    }, 16);
+  });
+  const point = (u, v) => ph.evaluate(([u, v]) => { aim.u = u; aim.v = v; }, [u, v]);
+  const fire = () => ph.tap('#fire');
+  const dip = async () => { await point(0.6, 2.4); await nap(350); await point(0.5, 0.5); await nap(300); };
+  await until((s) => s.mode === 'corner0' && s.direct, 'corner0');
+  await point(0.1, 0.12); await nap(600); await fire(); await until((s) => s.mode === 'corner1', 'corner1');
+  await point(0.9, 0.88); await nap(600); await fire(); await until((s) => s.mode === 'play', 'play');
+  await point(0.5, 0.5); await nap(300);
+  const cal = (await st()).cal;
+  for (let i = 0; i < 9; i++) { await fire(); await nap(40); }
+  await nap(100); assert.equal((await st()).ammo, 0); await shot('s0-empty');
+  await dip(); const back = await st();
+  assert.equal(back.ammo, 8); assert.ok(Math.abs(back.cal.pitch - cal.pitch) < 0.05 && Math.abs(back.cal.yaw - cal.yaw) < 0.05);
+  assert.ok(Math.hypot(back.cursor.x - 0.5, back.cursor.y - 0.5) < 0.02); console.log('empty magazine, dip to reload, aim intact: ok');
+
+  await until((s) => s.enemies.some((e) => e.phase === 'aim'), 'first enemy', 12000);
+  const state = () => tv.evaluate(() => { const g = window.__game.game; return { index: g.index, wave: g.wave, life: g.life, ammo: g.ammo, score: g.stats.score, time: g.time, left: g.enemies[0]?.attackAt - g.time }; });
+  await ph.tap('#recal'); await until((s) => s.mode === 'corner0', 'recalibrate'); const paused = await state();
+  await point(0.1, 0.12); await nap(2500); await shot('s-recal'); await fire(); await until((s) => s.mode === 'corner1', 'corner1 again');
+  await point(0.9, 0.88); await nap(600); await fire(); await until((s) => s.mode === 'play', 'back to the game');
+  await nap(700); assert.deepEqual(await state(), paused); await shot('s-back');
+  await nap(1100); const moving = await state(); assert.ok(moving.time > paused.time && moving.index === paused.index && moving.wave === paused.wave);
+  console.log(`recalibrate mid game, back to the same instant: ok (attack was ${Math.round(paused.left)} ms away)`);
+
+  let hits = 0, tries = 0;
+  const fight = async (done, what, ms, snap) => {
+    const end = Date.now() + ms; let taken = false;
+    for (;;) {
+      const s = await st();
+      if (done(s)) return s;
+      if (Date.now() > end) throw new Error(`timeout ${what} ${JSON.stringify(s)}`);
+      if (s.ammo === 0) { await dip(); continue; }
+      const e = s.enemies.filter((x) => x.open && ['aim', 'run', 'open', 'fly'].includes(x.phase)).sort((a, b) => (a.attackAt ?? 1e12) - (b.attackAt ?? 1e12))[0];
+      if (!e) { await nap(30); continue; }
+      if (snap && !taken && s.enemies.filter((x) => x.open).length > (e.type === 'boss' ? 0 : 1)) { taken = true; await shot(snap); }
+      await point(e.x, e.y); await nap(e.type === 'boss' ? 120 : 260);
+      const near = (await st()).enemies.filter((x) => x.type === e.type).sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y))[0];
+      if (near) { await point(near.x, near.y); await nap(60); }
+      const before = (await st()).stats.hits; await fire(); await nap(50); tries++; hits += (await st()).stats.hits - before;
+    }
+  };
+  await fight((s) => s.index === 1, 'stop 1', 45000, 's1'); console.log(`stop 1 cleared with the phone: ${hits}/${tries} hits, life ${(await st()).life}`);
+  assert.ok(hits / tries > 0.7);
+  for (const [i, w] of [[1, 3], [2, 3]]) { await tv.evaluate(([i, w]) => { const g = window.__game.game; g.go(i); g.phase = 'fight'; g.launch(w); }, [i, w]); await nap(1900); await shot(`s${i + 1}`); }
+  await tv.evaluate(() => { const g = window.__game.game; g.life = 1; g.lastHurt = -1e9; });
+  await until((s) => s.mode === 'over', 'losing', 12000); await nap(1400); await shot('s-dead');
+  await point(0.35, 0.56); await nap(400); await fire(); const again = await until((s) => s.mode === 'play', 'continue');
+  assert.deepEqual([again.index, again.wave, again.life], [2, 3, 5]); console.log('lose and continue from the same place: ok');
+  await tv.evaluate(() => { const g = window.__game.game; g.go(3); g.phase = 'fight'; g.launch(0); g.boss.hp = 7; g.ammo = 8; });
+  await fight((s) => s.mode === 'over', 'boss', 45000, 's4'); await nap(1400); await shot('s-clear'); console.log('boss beaten: ok');
+  await point(0.5, 0.56); await nap(400); await fire(); await until((s) => s.mode === 'play' && s.index === 0 && s.phase === 'move', 'restart'); console.log('play again: ok');
+  assert.deepEqual(errors, []); console.log('STAGE OK');
+} catch (e) { console.error(e, errors); process.exitCode = 1; } finally { await browser?.close(); srv.kill(); }

@@ -1,7 +1,7 @@
 import { pointing } from './aim.js';
 const $ = (id) => document.getElementById(id);
 const key = new URLSearchParams(location.search).get('k');
-let ws, pc, aimCh, ctlCh, seq = 0, started = false, gotMotion = false, audio, lock, replaced = false;
+let ws, pc, aimCh, ctlCh, seq = 0, started = false, gotMotion = false, audio, lock, replaced = false, dry = false;
 const session = Math.random().toString(36).slice(2);
 
 const direct = (ch) => pc?.connectionState === 'connected' && ch?.readyState === 'open';
@@ -27,6 +27,7 @@ function onOrientation(e) {
 function onMessage(m) {
   if (m.k === 'ping') { const s = JSON.stringify({ k: 'pong', t: m.t }); if (direct(aimCh)) aimCh.send(s); else viaWs(s); }
   if (m.k === 'msg') $('msg').textContent = m.text;
+  if (m.k === 'ammo') { dry = m.n === 0; if (m.reload) { click(700, 0); click(1100, 0.12); } }
 }
 
 async function onSignal(m) {
@@ -94,12 +95,20 @@ function bang() {
   o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.1);
 }
 
+function click(pitch, wait) {
+  if (!audio) return;
+  const t = audio.currentTime + wait, o = audio.createOscillator(), g = audio.createGain();
+  o.type = 'square'; o.frequency.setValueAtTime(pitch, t);
+  g.gain.setValueAtTime(0.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.04);
+}
+
 const press = (el, down, up) => {
   el.addEventListener('touchstart', (e) => { e.preventDefault(); down(); }, { passive: false });
   el.addEventListener('touchend', (e) => { e.preventDefault(); up?.(); }, { passive: false });
   el.addEventListener('touchcancel', () => up?.());
 };
-press($('fire'), () => { sendEvent('fire'); bang(); $('fire').classList.add('hot'); setTimeout(() => $('fire').classList.remove('hot'), 70); });
+press($('fire'), () => { sendEvent('fire'); if (dry) click(500, 0); else bang(); $('fire').classList.add('hot'); setTimeout(() => $('fire').classList.remove('hot'), 70); });
 press($('center'), () => sendEvent('centerDown'), () => sendEvent('centerUp'));
 press($('recal'), () => sendEvent('recal'));
 press($('less'), () => sendEvent('sensDown'));

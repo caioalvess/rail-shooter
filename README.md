@@ -2,7 +2,15 @@
 
 Protótipo de jogo de tiro de fliperama em que o iPhone é a arma e a TV é a tela. Sem aplicativo: o celular lê um QR code e a mira funciona pelo giroscópio.
 
-Nesta fase existe só a jogabilidade: alvos, mira e tiro.
+Já existe uma fase completa em blocos cinza: a câmera anda sozinha, para em três pontos, os inimigos atacam e há um chefe no final. Gráfico, tema e história ainda não entraram.
+
+## Como jogar
+
+- Toque no celular para atirar. Cada pente tem 8 tiros.
+- Para recarregar, aponte o celular para o chão.
+- O círculo em volta do inimigo fecha até ele atacar. Acerte antes.
+- O botão Recalibrar no celular pausa o jogo. Depois dos dois tiros, ele volta de onde parou.
+- O chefe só leva dano quando o núcleo abre. Os projéteis dele podem ser derrubados.
 
 ## Como rodar
 
@@ -19,6 +27,8 @@ Na TV, ligue o Modo Jogo. O script deixa só a TV ligada, na maior taxa de atual
 | --- | --- |
 | `C` | Recalibra |
 | `F` | Tela cheia |
+| `T` | Alterna entre a fase e o treino de alvos |
+| `R` | Recarrega |
 | `D` | Mostra dados de diagnóstico |
 | `+` e `-` | Ajustam a compensação do atraso da tela |
 
@@ -36,5 +46,10 @@ As partidas ficam gravadas em `logs/`, só no computador. Os scripts em `test/` 
 
 ## Testes
 
-- `npm test`: cálculos da mira
+- `npm test`: cálculos da mira e regras da fase
 - `npm run e2e`: jogo completo com um celular simulado (usa o Playwright instalado em `../bancada-visual`)
+- `node test/frames.mjs`: quadros por segundo na tela atual
+
+## Criar outra fase
+
+`public/stage1.js` descreve a fase inteira: caminho da câmera, caixas, inimigos e ondas. `public/stage.js` tem as regras e `public/view.js` desenha. Os testes conferem se cada inimigo começa escondido e pode ser acertado.

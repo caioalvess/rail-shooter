@@ -14,7 +14,10 @@ const LOG = path.join(ROOT, 'logs', `${new Date().toISOString().replace(/[:.]/g,
 fs.mkdirSync(path.dirname(LOG), { recursive: true });
 const LOCAL_ONLY = process.argv.includes('--local');
 let KEY = crypto.randomBytes(6).toString('hex');
-const FILES = { '/': 'screen.html', '/play': 'phone.html', '/screen.js': 'screen.js', '/phone.js': 'phone.js', '/aim.js': 'aim.js' };
+const FILES = { '/': 'screen.html', '/play': 'phone.html', '/screen.js': 'screen.js', '/phone.js': 'phone.js', '/aim.js': 'aim.js',
+  '/stage.js': 'stage.js', '/stage1.js': 'stage1.js', '/practice.js': 'practice.js', '/view.js': 'view.js',
+  '/three.module.js': '../node_modules/three/build/three.module.js', '/three.core.js': '../node_modules/three/build/three.core.js' };
+const PHONE = new Set(['/play', '/phone.js', '/aim.js']);
 let screen = null, phone = null, link = null, qrShown = false;
 
 const viaTunnel = (req) => Boolean(req.headers['cf-connecting-ip'] || req.headers['cf-ray']);
@@ -24,7 +27,7 @@ const server = http.createServer((req, res) => {
   const p = new URL(req.url, 'http://x').pathname;
   if (p === '/status' && !viaTunnel(req)) return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ link: Boolean(link), screen: Boolean(screen), qrShown, phone: Boolean(phone) }));
   const f = FILES[p];
-  if (!f || (viaTunnel(req) && (p === '/' || p === '/screen.js'))) return res.writeHead(404).end();
+  if (!f || (viaTunnel(req) && !PHONE.has(p))) return res.writeHead(404).end();
   res.writeHead(200, { 'Content-Type': f.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
   fs.createReadStream(path.join(ROOT, 'public', f)).pipe(res);
 });

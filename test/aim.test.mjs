@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pointing, calibrate, project, Tracker, Trail, EdgeSlip, CORNERS, level, sensitivity } from '../public/aim.js';
+import { pointing, calibrate, project, Tracker, Trail, EdgeSlip, CORNERS, level, sensitivity, DIP } from '../public/aim.js';
 const D = 180 / Math.PI;
 const aimAt = (u, v, d, yaw0 = 0) => { const x = u - 0.5, y = (0.5 - v) * 9 / 16; return { yaw: yaw0 + Math.atan2(x, d) * D, pitch: Math.atan2(y, Math.hypot(x, d)) * D }; };
 
@@ -114,4 +114,22 @@ test('sensitivity scales both axes alike', () => {
   const c = CAL(), s = sensitivity(c, 1.5), a = project(c, 4, 0).x - 0.5, b = project(s, 4, 0).x - 0.5;
   assert.ok(Math.abs(b / a - 1.5) < 1e-9);
   assert.ok(Math.abs((project(s, 0, 2).y - 0.5) / (project(c, 0, 2).y - 0.5) - 1.5) < 0.001);
+});
+
+test('dipping the phone to reload fires once and leaves the aim where it was', () => {
+  for (const speed of [40, 90, 250]) {
+    const cal = { yaw: 10, pitch: 5, halfYaw: 20, halfPitch: 11 }, slip = new EdgeSlip(DIP);
+    let dips = 0, was = false;
+    const step = (yaw, pitch) => { slip.update(cal, yaw, pitch, 8); if (slip.down && !was) dips++; was = slip.down; };
+    for (let p = 5; p > -45; p -= speed * 0.008) step(10 + (5 - p) * 0.8, p);
+    for (let i = 0; i < 60; i++) step(50, -45);
+    for (let p = -45; p < 5; p += speed * 0.008) step(10 + (5 - p) * 0.8, p);
+    assert.equal(dips, 1, `speed ${speed}`);
+    assert.ok(!slip.down && Math.abs(cal.pitch - 5) < 0.01 && Math.abs(cal.yaw - 10) < 0.01, `speed ${speed}: ${cal.yaw} ${cal.pitch}`);
+  }
+});
+
+test('aiming low without reaching the floor never reloads', () => {
+  const cal = { yaw: 0, pitch: 0, halfYaw: 20, halfPitch: 11 }, slip = new EdgeSlip(DIP);
+  for (let i = 0; i < 100; i++) { slip.update(cal, 0, -23 * Math.sin(i / 100 * Math.PI), 8); assert.ok(!slip.down); }
 });

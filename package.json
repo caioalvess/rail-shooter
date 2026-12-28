@@ -1,1 +1,16 @@
-{"name":"rail-shooter","version":"0.1.0","private":true,"type":"module","scripts":{"start":"node server.mjs","test":"node --test test/aim.test.mjs","e2e":"node test/e2e.mjs"},"dependencies":{"qrcode":"^1.5.4","ws":"^8.23.4"}}
+{
+  "name": "rail-shooter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/aim.test.mjs test/stage.test.mjs",
+    "e2e": "node test/e2e.mjs && node test/e2e-stage.mjs"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "three": "^0.188.0",
+    "ws": "^8.23.4"
+  }
+}

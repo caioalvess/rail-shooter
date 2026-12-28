@@ -118,21 +118,25 @@ export class Trail {
 }
 
 const HOLD = 150, FOLLOW = 60, REST = 25;
+export const DIP = 15;
 export class EdgeSlip {
-  constructor() { this.reset(); }
+  constructor(dip = REST) { this.dip = dip; this.reset(); }
+  get down() { return Boolean(this.ax.pitch?.down); }
   reset() { this.ax = { yaw: null, pitch: null }; }
   update(cal, yaw, pitch, dt) {
     const dy = clamp(wrap(yaw - cal.yaw), -80, 80);
     const depth = Math.cos(cal.halfYaw * RAD) / Math.cos(dy * RAD);
     const edge = (half, inset, k) => Math.atan(Math.tan(half * RAD) * 0.5 / inset / k) / RAD;
-    this.axis(cal, 'yaw', yaw, edge(cal.halfYaw, 0.5 - CORNERS[0].x, 1), dt);
     this.axis(cal, 'pitch', pitch, edge(cal.halfPitch, 0.5 - CORNERS[0].y, depth), dt);
+    if (this.down) { if (this.ax.yaw) { cal.yaw = this.ax.yaw.base; this.ax.yaw = null; } return; }
+    this.axis(cal, 'yaw', yaw, edge(cal.halfYaw, 0.5 - CORNERS[0].x, 1), dt);
   }
   axis(cal, name, value, edge, dt) {
     const d = wrap(value - cal[name]), over = Math.abs(d) - edge;
     let s = this.ax[name];
     if (!s) { if (over <= 0.3) return; s = this.ax[name] = { base: cal[name], time: 0, resting: false }; }
-    if (Math.abs(wrap(value - s.base)) - edge > REST) { s.resting = true; cal[name] = s.base; }
+    const far = wrap(value - s.base), low = name === 'pitch' && far < 0;
+    if (Math.abs(far) - edge > (low ? this.dip : REST)) { s.resting = true; s.down = low; cal[name] = s.base; }
     if (over < -2) { this.ax[name] = null; return; }
     if (s.resting || over <= 0) return;
     s.time += dt;
