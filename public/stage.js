@@ -4,7 +4,7 @@ const mix = (a, b, k) => a + (b - a) * k;
 const ease = (k) => k * k * (3 - 2 * k);
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
-export const RULES = { life: 5, magazine: 8, fov: 50, eye: 1.6, margin: 0.012, late: 80, shield: 1200, gap: 800 };
+export const RULES = { life: 5, energy: 8, scatter: 600, floatHit: 4000, floatMiss: 7000, pull: 0.085, fov: 50, eye: 1.6, margin: 0.012, late: 80, shield: 1200, gap: 800 };
 const HP = { gun: 1, heavy: 4, runner: 2, shot: 1, boss: 18 };
 const POINTS = { gun: 100, heavy: 250, runner: 150, shot: 50, boss: 3000 };
 const RUN_SPEED = 5.2;
@@ -75,7 +75,7 @@ export class Stage {
     this.script = script; this.aspect = aspect; this.random = random;
     this.boxes = buildBoxes(script);
     this.legs = script.stops.map((s, i) => buildLeg(i ? script.stops[i - 1] : script.start, s));
-    this.time = 0; this.life = RULES.life; this.ammo = RULES.magazine; this.enemies = []; this.events = []; this.lastHurt = -Infinity;
+    this.time = 0; this.life = RULES.life; this.energy = RULES.energy; this.motes = []; this.enemies = []; this.events = []; this.lastHurt = -Infinity;
     this.stats = { score: 0, shots: 0, hits: 0, heads: 0, streak: 0, best: 0, continues: 0, kills: 0 };
     this.go(0);
   }
@@ -85,7 +85,7 @@ export class Stage {
   emit(k, o = {}) { this.events.push({ k, t: this.time, ...o }); }
   drain() { return this.events.splice(0); }
 
-  go(i) { this.index = i; this.phase = 'move'; this.since = this.time; this.enemies = []; this.emit('go'); }
+  go(i) { this.index = i; this.phase = 'move'; this.since = this.time; this.enemies = []; for (const m of this.motes) this.recall(m, 700); this.emit('go'); }
 
   launch(i) {
     this.wave = i;
@@ -96,7 +96,7 @@ export class Stage {
   }
 
   resume() {
-    this.life = RULES.life; this.ammo = RULES.magazine; this.lastHurt = this.time;
+    this.life = RULES.life; this.energy = RULES.energy; this.motes = []; this.lastHurt = this.time;
     const hp = this.boss?.hp;
     this.stats = { ...this.stats, score: 0, streak: 0, continues: this.stats.continues + 1 };
     this.phase = 'fight'; this.launch(this.wave);
@@ -215,9 +215,38 @@ export class Stage {
     }
   }
 
-  update(dt) {
+  scatter(h, amount) {
+    const s = this.toScreen(h.p), a = this.random() * Math.PI * 2, far = 0.1 + 0.07 * this.random();
+    const x = clamp(s.x + Math.cos(a) * far / this.aspect, 0.08, 0.92), y = clamp(s.y + Math.sin(a) * far, 0.12, 0.72);
+    const ray = this.ray(x, y, this.time), depth = Math.min(s.depth, 14);
+    this.motes.push({ amount, from: h.p, at: ray.o.map((v, i) => v + ray.d[i] * depth), born: this.time, home: this.time + (h.e && h.part !== 'armor' ? RULES.floatHit : RULES.floatMiss), seed: a, fly: null });
+  }
+
+  recall(m, ms) { if (!m.fly) m.fly = { t0: this.time, ms }; }
+
+  mote(m, t = this.time) {
+    const k = 1 - (1 - clamp((t - m.born) / RULES.scatter, 0, 1)) ** 3;
+    return { p: m.from.map((v, i) => mix(v, m.at[i], k)), gathered: k, ready: t - m.born >= RULES.scatter, home: m.fly ? clamp((t - m.fly.t0) / m.fly.ms, 0, 1) : 0 };
+  }
+
+  gather(aim) {
+    for (const m of this.motes) {
+      if (m.fly || this.time - m.born < RULES.scatter) continue;
+      const q = this.toScreen(m.at);
+      if (aim && Math.hypot((q.x - aim.x) * this.aspect, q.y - aim.y) < RULES.pull) this.recall(m, 260);
+      else if (this.time >= m.home) this.recall(m, 700);
+    }
+    this.motes = this.motes.filter((m) => {
+      if (!m.fly || this.time - m.fly.t0 < m.fly.ms) return true;
+      this.energy = Math.min(RULES.energy, this.energy + m.amount); this.emit('gain');
+      return false;
+    });
+  }
+
+  update(dt, aim) {
     if (this.phase === 'dead' || this.phase === 'clear') { this.time += dt; return; }
     this.time += dt;
+    this.gather(aim);
     if (this.phase === 'move') {
       if (this.time - this.since < this.stop.travel) return;
       this.phase = 'fight'; this.launch(0);
@@ -231,12 +260,6 @@ export class Stage {
     if (this.wave + 1 < this.stop.waves.length) this.launch(this.wave + 1);
     else if (this.index + 1 < this.script.stops.length) this.go(this.index + 1);
     else { this.phase = 'clear'; this.emit('clear'); }
-  }
-
-  reload() {
-    if (this.ammo === RULES.magazine || this.phase === 'dead' || this.phase === 'clear') return false;
-    this.ammo = RULES.magazine; this.emit('reload');
-    return true;
   }
 
   trace(x, y, t) {
@@ -269,19 +292,20 @@ export class Stage {
 
   shoot(x, y, t = this.time) {
     if (this.phase === 'dead' || this.phase === 'clear') return { result: 'none' };
-    if (this.ammo <= 0) { this.emit('empty'); return { result: 'empty' }; }
-    this.ammo--;
+    if (this.energy <= 0) { this.emit('empty'); return { result: 'empty' }; }
+    this.energy--;
     const s = this.stats, h = this.trace(x, y, t), counts = this.phase === 'fight' && this.enemies.length > 0;
     if (counts) s.shots++;
-    if (!h.e) { if (counts) s.streak = 0; this.emit('miss', { p: h.p }); return { result: 'miss', p: h.p }; }
+    if (!h.e) { if (counts) s.streak = 0; this.scatter(h, 1); this.emit('miss', { p: h.p }); return { result: 'miss', p: h.p }; }
     const e = h.e;
     s.hits++;
-    if (h.part === 'armor') { this.emit('clink', { p: h.p }); return { result: 'clink', p: h.p }; }
+    if (h.part === 'armor') { this.scatter(h, 1); this.emit('clink', { p: h.p }); return { result: 'clink', p: h.p }; }
     s.streak++; s.best = Math.max(s.best, s.streak); e.hitAt = this.time;
     if (h.part === 'head') s.heads++;
     e.hp -= h.part === 'head' ? 2 : 1;
     const bonus = 10 * Math.min(s.streak, 10), dead = e.hp <= 0;
     let points = bonus + (h.part === 'head' ? 100 : 0) + (h.part === 'core' ? 50 : 0) + (dead ? POINTS[e.type] : 0);
+    this.scatter(h, dead ? 2 : 1);
     if (dead) {
       e.gone = true; s.kills++;
       this.emit('kill', { p: h.p, type: e.type, corpse: { ...e, pos: this.position(e), low: this.crouch(e) } });

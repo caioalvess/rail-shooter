@@ -28,20 +28,23 @@ try {
   });
   const point = (u, v) => ph.evaluate(([u, v]) => { aim.u = u; aim.v = v; }, [u, v]);
   const fire = () => ph.tap('#fire');
-  const dip = async () => { await point(0.6, 2.4); await nap(350); await point(0.5, 0.5); await nap(300); };
+  const collect = async () => { const m = (await st()).motes.find((x) => x.ready && !x.flying); if (m) { await point(m.x, m.y); await nap(230); } else await nap(40); };
   await until((s) => s.mode === 'corner0' && s.direct, 'corner0');
   await point(0.1, 0.12); await nap(600); await fire(); await until((s) => s.mode === 'corner1', 'corner1');
   await point(0.9, 0.88); await nap(600); await fire(); await until((s) => s.mode === 'play', 'play');
   await point(0.5, 0.5); await nap(300);
   const cal = (await st()).cal;
-  for (let i = 0; i < 9; i++) { await fire(); await nap(40); }
-  await nap(100); assert.equal((await st()).ammo, 0); await shot('s0-empty');
-  await dip(); const back = await st();
-  assert.equal(back.ammo, 8); assert.ok(Math.abs(back.cal.pitch - cal.pitch) < 0.05 && Math.abs(back.cal.yaw - cal.yaw) < 0.05);
-  assert.ok(Math.hypot(back.cursor.x - 0.5, back.cursor.y - 0.5) < 0.02); console.log('empty magazine, dip to reload, aim intact: ok');
+  for (let i = 0; i < 9; i++) { await fire(); await nap(20); }
+  await nap(60); assert.equal((await st()).energy, 0); await point(0.5, 0.9); await nap(700); await shot('s0-empty');
+  const dryAt = Date.now(); while ((await st()).energy < 4) { if (Date.now() - dryAt > 4000) throw new Error('energy did not come'); await collect(); }
+  console.log(`empty, then 4 energies pulled back with the aim in ${Date.now() - dryAt} ms: ok`); await shot('s0-pull');
+  for (const [v, ms] of [[1.4, 900], [2.4, 700], [0.5, 500]]) { await point(0.6, v); await nap(ms); }
+  await point(0.5, 0.5); await nap(400); const back = await st();
+  assert.ok(Math.abs(back.cal.pitch - cal.pitch) < 0.05 && Math.abs(back.cal.yaw - cal.yaw) < 0.05, `${back.cal.pitch} ${cal.pitch}`);
+  assert.ok(Math.hypot(back.cursor.x - 0.5, back.cursor.y - 0.5) < 0.02); console.log('lowering the phone in steps leaves the aim intact: ok');
 
   await until((s) => s.enemies.some((e) => e.phase === 'aim'), 'first enemy', 12000);
-  const state = () => tv.evaluate(() => { const g = window.__game.game; return { index: g.index, wave: g.wave, life: g.life, ammo: g.ammo, score: g.stats.score, time: g.time, left: g.enemies[0]?.attackAt - g.time }; });
+  const state = () => tv.evaluate(() => { const g = window.__game.game; return { index: g.index, wave: g.wave, life: g.life, energy: g.energy, floating: g.motes.length, score: g.stats.score, time: g.time, left: g.enemies[0]?.attackAt - g.time }; });
   await ph.tap('#recal'); await until((s) => s.mode === 'corner0', 'recalibrate'); const paused = await state();
   await point(0.1, 0.12); await nap(2500); await shot('s-recal'); await fire(); await until((s) => s.mode === 'corner1', 'corner1 again');
   await point(0.9, 0.88); await nap(600); await fire(); await until((s) => s.mode === 'play', 'back to the game');
@@ -56,7 +59,7 @@ try {
       const s = await st();
       if (done(s)) return s;
       if (Date.now() > end) throw new Error(`timeout ${what} ${JSON.stringify(s)}`);
-      if (s.ammo === 0) { await dip(); continue; }
+      if (s.energy === 0) { await collect(); continue; }
       const e = s.enemies.filter((x) => x.open && ['aim', 'run', 'open', 'fly'].includes(x.phase)).sort((a, b) => (a.attackAt ?? 1e12) - (b.attackAt ?? 1e12))[0];
       if (!e) { await nap(30); continue; }
       if (snap && !taken && s.enemies.filter((x) => x.open).length > (e.type === 'boss' ? 0 : 1)) { taken = true; await shot(snap); }
@@ -73,7 +76,7 @@ try {
   await until((s) => s.mode === 'over', 'losing', 12000); await nap(1400); await shot('s-dead');
   await point(0.35, 0.56); await nap(400); await fire(); const again = await until((s) => s.mode === 'play', 'continue');
   assert.deepEqual([again.index, again.wave, again.life], [2, 3, 5]); console.log('lose and continue from the same place: ok');
-  await tv.evaluate(() => { const g = window.__game.game; g.go(3); g.phase = 'fight'; g.launch(0); g.boss.hp = 7; g.ammo = 8; });
+  await tv.evaluate(() => { const g = window.__game.game; g.go(3); g.phase = 'fight'; g.launch(0); g.boss.hp = 7; g.energy = 8; g.motes = []; });
   await fight((s) => s.mode === 'over', 'boss', 45000, 's4'); await nap(1400); await shot('s-clear'); console.log('boss beaten: ok');
   await point(0.5, 0.56); await nap(400); await fire(); await until((s) => s.mode === 'play' && s.index === 0 && s.phase === 'move', 'restart'); console.log('play again: ok');
   assert.deepEqual(errors, []); console.log('STAGE OK');

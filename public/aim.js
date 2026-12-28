@@ -119,29 +119,33 @@ export class Trail {
   }
 }
 
-const HOLD = 150, FOLLOW = 60, REST = 25;
-export const DIP = 15;
+const HOLD = 150, FOLLOW = 60, REST = 25, DROP = 15, GIVE = 10;
 export class EdgeSlip {
-  constructor(dip = REST) { this.dip = dip; this.reset(); }
+  constructor() { this.reset(); }
+  reset() { this.home = null; this.clear(); }
+  clear() { this.ax = { yaw: null, pitch: null }; }
   get down() { return Boolean(this.ax.pitch?.down); }
-  reset() { this.ax = { yaw: null, pitch: null }; }
   update(cal, yaw, pitch, dt) {
+    this.home ??= cal.pitch;
     const dy = clamp(wrap(yaw - cal.yaw), -80, 80);
     const depth = Math.cos(cal.halfYaw * RAD) / Math.cos(dy * RAD);
     const edge = (half, inset, k) => Math.atan(Math.tan(half * RAD) * 0.5 / inset / k) / RAD;
-    this.axis(cal, 'pitch', pitch, edge(cal.halfPitch, 0.5 - CORNERS[0].y, depth), dt);
-    if (this.down) { if (this.ax.yaw) { cal.yaw = this.ax.yaw.base; this.ax.yaw = null; } return; }
+    const bottom = edge(cal.halfPitch, 0.5 - CORNERS[0].y, depth);
+    this.axis(cal, 'pitch', pitch, bottom, dt);
+    if (pitch < cal.pitch - bottom) { if (this.ax.yaw) { cal.yaw = this.ax.yaw.base; this.ax.yaw = null; } return; }
     this.axis(cal, 'yaw', yaw, edge(cal.halfYaw, 0.5 - CORNERS[0].x, 1), dt);
   }
   axis(cal, name, value, edge, dt) {
-    const d = wrap(value - cal[name]), over = Math.abs(d) - edge;
+    const d = wrap(value - cal[name]), over = Math.abs(d) - edge, low = name === 'pitch' && d < 0;
     let s = this.ax[name];
     if (!s) { if (over <= 0.3) return; s = this.ax[name] = { base: cal[name], time: 0, resting: false }; }
-    const far = wrap(value - s.base), low = name === 'pitch' && far < 0;
-    if (Math.abs(far) - edge > (low ? this.dip : REST)) { s.resting = true; s.down = low; cal[name] = s.base; }
+    if (Math.abs(wrap(value - s.base)) - edge > (low ? DROP : REST)) { s.resting = true; s.down = low; cal[name] = s.base; }
     if (over < -2) { this.ax[name] = null; return; }
     if (s.resting || over <= 0) return;
     s.time += dt;
-    if (s.time > HOLD) cal[name] += Math.sign(d) * over * (1 - Math.exp(-dt / FOLLOW));
+    if (s.time <= HOLD) return;
+    const step = over * (1 - Math.exp(-dt / FOLLOW));
+    cal[name] += Math.sign(d) * step;
+    if (name === 'pitch') cal.pitch = clamp(cal.pitch, this.home - GIVE, this.home + GIVE);
   }
 }

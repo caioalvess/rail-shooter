@@ -6,8 +6,9 @@ Já existe uma fase completa em blocos cinza: a câmera anda sozinha, para em tr
 
 ## Como jogar
 
-- Toque no celular para atirar. Cada pente tem 8 tiros.
-- Para recarregar, aponte o celular para o chão.
+- Toque no celular para lançar energia. Você tem 8.
+- A energia se espalha onde bate e volta sozinha: em 4 segundos se acertou, em 7 se errou. Derrubar um inimigo solta uma a mais.
+- Passe a mira nas luzes azuis para puxar a energia na hora.
 - O círculo em volta do inimigo fecha até ele atacar. Acerte antes.
 - O botão Recalibrar no celular pausa o jogo. Depois dos dois tiros, ele volta de onde parou.
 - O chefe só leva dano quando o núcleo abre. Os projéteis dele podem ser derrubados.
@@ -28,7 +29,6 @@ Na TV, ligue o Modo Jogo. O script deixa só a TV ligada, na maior taxa de atual
 | `C` | Recalibra |
 | `F` | Tela cheia |
 | `T` | Alterna entre a fase e o treino de alvos |
-| `R` | Recarrega |
 | `H` | Mostra ou esconde as mãos |
 | `D` | Mostra dados de diagnóstico |
 | `+` e `-` | Ajustam a compensação do atraso da tela |

@@ -77,13 +77,13 @@ export class Hands {
     for (const h of [this.right, this.left]) this.scene.add(h.root, h.arm, h.halo, h.core, h.light);
   }
 
-  update({ x, y, twist, down, dry, moving, cast, now, dt }) {
+  update({ x, y, twist, down, energy, moving, cast, gain, now, dt }) {
     if (!this.right) return;
     const near = (ms) => 1 - Math.exp(-dt / ms);
     this.x += (THREE.MathUtils.clamp(x, 0, 1) - 0.5 - this.x) * near(35); this.y += (0.5 - THREE.MathUtils.clamp(y, 0, 1) - this.y) * near(35);
     this.twist += (THREE.MathUtils.clamp(twist, -75, 75) - this.twist) * near(45);
     this.lower += ((down ? 1 : 0) - this.lower) * near(down ? 60 : 110);
-    this.energy += ((dry || down ? 0 : 1) - this.energy) * near(90);
+    this.energy += ((down ? 0 : energy) - this.energy) * near(90);
     const wide = Math.min(1.15, this.camera.aspect / (16 / 9)), t = now / 1000, since = now - cast;
     const push = since < 45 ? since / 45 : Math.max(0, 1 - (since - 45) / 230), kick = push * push;
     const walk = moving ? 1 : 0, bobX = Math.sin(t * 5.4) * 0.006 * walk, bobY = Math.abs(Math.cos(t * 5.4)) * 0.008 * walk + Math.sin(t * 1.7) * 0.0025;
@@ -98,14 +98,17 @@ export class Hands {
       [l.at[0] * wide + this.x * 0.03 - bobX, l.at[1] + this.y * 0.025 + bobY * 0.8 - drop * 1.05, l.at[2]],
       l.turn, 0, l.curl.map((c, i) => c + Math.sin(t * 2.3 + i * 0.9) * 3 - kick * 8), l.spread);
 
+    const caught = Math.max(0, 1 - (now - gain) / 260);
     const pulse = 1 + 0.08 * Math.sin(t * 11) + 0.05 * Math.sin(t * 23);
-    for (const [h, size, out] of [[this.right, 0.075 + kick * 0.2, 0.035 + kick * 0.03], [this.left, 0.075, 0.05]]) {
-      const p = h.palm(out), e = this.energy;
+    for (const [h, size, out] of [[this.right, 0.075 + kick * 0.2, 0.035 + kick * 0.03], [this.left, 0.035 + 0.055 * this.energy + 0.035 * caught, 0.05]]) {
+      const p = h.palm(out), e = Math.min(1, this.energy * 5);
       h.halo.position.copy(p); h.core.position.copy(p); h.light.position.copy(p);
       h.halo.scale.setScalar(size * 1.5 * pulse * e + 1e-4); h.core.scale.setScalar(size * 0.55 * pulse * e + 1e-4);
       h.light.intensity = (0.04 + (h === this.right ? kick * 0.14 : 0)) * e * pulse;
     }
   }
+
+  store() { const p = this.left?.halo.position.clone().project(this.camera); return p ? { x: (p.x + 1) / 2, y: (1 - p.y) / 2 } : { x: 0.28, y: 0.8 }; }
 
   muzzle() { const p = this.right?.halo.position.clone().project(this.camera); return p ? { x: (p.x + 1) / 2, y: (1 - p.y) / 2 } : { x: 0.7, y: 0.9 }; }
 }

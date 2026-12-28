@@ -27,7 +27,7 @@ function onOrientation(e) {
 function onMessage(m) {
   if (m.k === 'ping') { const s = JSON.stringify({ k: 'pong', t: m.t }); if (direct(aimCh)) aimCh.send(s); else viaWs(s); }
   if (m.k === 'msg') $('msg').textContent = m.text;
-  if (m.k === 'ammo') { dry = m.n === 0; if (m.reload) { click(700, 0); click(1100, 0.12); } }
+  if (m.k === 'ammo') dry = m.n === 0;
 }
 
 async function onSignal(m) {
@@ -95,10 +95,10 @@ function bang() {
   o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.1);
 }
 
-function click(pitch, wait) {
+function click() {
   if (!audio) return;
-  const t = audio.currentTime + wait, o = audio.createOscillator(), g = audio.createGain();
-  o.type = 'square'; o.frequency.setValueAtTime(pitch, t);
+  const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
+  o.type = 'square'; o.frequency.setValueAtTime(500, t);
   g.gain.setValueAtTime(0.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
   o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.04);
 }
@@ -108,7 +108,7 @@ const press = (el, down, up) => {
   el.addEventListener('touchend', (e) => { e.preventDefault(); up?.(); }, { passive: false });
   el.addEventListener('touchcancel', () => up?.());
 };
-press($('fire'), () => { sendEvent('fire'); if (dry) click(500, 0); else bang(); $('fire').classList.add('hot'); setTimeout(() => $('fire').classList.remove('hot'), 70); });
+press($('fire'), () => { sendEvent('fire'); if (dry) click(); else bang(); $('fire').classList.add('hot'); setTimeout(() => $('fire').classList.remove('hot'), 70); });
 press($('center'), () => sendEvent('centerDown'), () => sendEvent('centerUp'));
 press($('recal'), () => sendEvent('recal'));
 press($('less'), () => sendEvent('sensDown'));

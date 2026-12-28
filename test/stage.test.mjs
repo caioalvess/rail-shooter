@@ -11,21 +11,28 @@ const hidden = (g, e) => g.parts(e).every((q) => {
 });
 const visible = (g, e) => { const s = g.toScreen(g.aimPoint(e)); return s.x > 0.05 && s.x < 0.95 && s.y > 0.08 && s.y < 0.95 && g.trace(s.x, s.y, g.time).e === e; };
 
-function play({ reaction, accuracy, seed = 7, limit = 400000 }) {
+function play({ reaction, accuracy, pace = 380, sweeps = true, seed = 7, limit = 400000 }) {
   const rnd = seeded(seed), g = new Stage(script, A, rnd);
-  let ready = 0, target = null;
+  let ready = 0, target = null, aim = { x: 0.5, y: 0.5 }, dry = 0;
   while (g.time < limit && g.phase !== 'clear') {
-    g.update(1000 / 120);
+    g.update(1000 / 120, aim);
+    if (!g.energy) dry += 1000 / 120;
     if (g.phase === 'dead') { if (reaction == null) break; g.resume(); }
     if (reaction == null) continue;
-    if (g.ammo === 0) { g.reload(); ready = g.time + 900; }
+    if (g.energy === 0) {
+      target = null;
+      const m = sweeps && g.time > ready && g.motes.find((o) => !o.fly && g.mote(o).ready);
+      if (m) { aim = g.toScreen(m.at); ready = g.time + 320; }
+      continue;
+    }
     const seen = g.enemies.filter((e) => (e.type !== 'boss' || e.phase === 'open') && !['wait', 'hide', 'back'].includes(e.phase) && visible(g, e)).sort((a, b) => (a.attackAt ?? 1e9) - (b.attackAt ?? 1e9))[0];
     if (seen !== target) { target = seen; ready = Math.max(ready, g.time + reaction); }
     if (target && g.time > ready) {
       const s = g.toScreen(g.aimPoint(target)), off = rnd() < accuracy ? 0 : 0.12;
-      g.shoot(s.x + off, s.y, g.time); ready = g.time + 380;
+      aim = { x: s.x + off, y: s.y }; g.shoot(aim.x, aim.y, g.time); ready = g.time + pace;
     }
   }
+  g.dry = dry / g.time;
   return g;
 }
 
@@ -65,11 +72,20 @@ test('every enemy starts out of sight and can be shot once out', () => {
   })));
 });
 
-test('magazine runs dry, reload fills it', () => {
-  const g = new Stage(script, A);
-  for (let i = 0; i < RULES.magazine; i++) assert.equal(g.shoot(0.5, 0.2).result, 'miss');
-  assert.equal(g.shoot(0.5, 0.2).result, 'empty');
-  assert.equal(g.reload(), true); assert.equal(g.ammo, RULES.magazine); assert.equal(g.reload(), false);
+test('energy is never lost: it scatters, waits and comes home', () => {
+  const g = new Stage(script, A, seeded(5)), far = { x: 0.5, y: -3 }, run = (ms, aim) => { for (let t = 0; t < ms; t += 8) g.update(8, aim); };
+  for (let i = 0; i < RULES.energy; i++) assert.equal(g.shoot(0.5, 0.3).result, 'miss');
+  assert.equal(g.shoot(0.5, 0.3).result, 'empty'); assert.equal(g.motes.length, RULES.energy);
+  run(RULES.scatter - 50, { x: 0.5, y: 0.3 }); assert.equal(g.energy, 0);
+  run(1500, far); assert.equal(g.energy, 0);
+  const s = g.toScreen(g.motes[0].at); g.update(8, { x: s.x, y: s.y }); run(300, far); assert.ok(g.energy >= 1);
+  run(RULES.floatMiss + 900, far); assert.equal(g.energy, RULES.energy); assert.equal(g.motes.length, 0);
+});
+
+test('every light can be reached with the aim', () => {
+  const g = new Stage(script, A, seeded(11));
+  jump(g, 1, 3);
+  for (const x of [0.01, 0.5, 0.99]) for (const y of [0.01, 0.5, 0.99]) { g.energy = 8; g.shoot(x, y); const s = g.toScreen(g.motes.at(-1).at); assert.ok(s.x > 0.07 && s.x < 0.93 && s.y > 0.11 && s.y < 0.73, `${x} ${y}`); }
 });
 
 test('a shot is judged by the moment the player saw', () => {
@@ -105,16 +121,17 @@ test('standing still loses, continuing keeps the place', () => {
   assert.deepEqual([g.index, g.wave, g.life, g.phase], [...at, RULES.life, 'fight']);
 });
 
-test('length and difficulty for three kinds of player', () => {
-  const run = (o) => [1, 2, 3, 4, 5].map((seed) => play({ ...o, seed: seed * 991 }));
-  const mean = (l, f) => l.reduce((s, g) => s + f(g), 0) / l.length;
-  const out = {};
-  for (const [name, o] of Object.entries({ good: { reaction: 650, accuracy: 0.9 }, usual: { reaction: 950, accuracy: 0.8 }, slow: { reaction: 1500, accuracy: 0.6 } })) {
-    const l = run(o);
+test('length, difficulty and energy for five kinds of player', () => {
+  const mean = (l, f) => +(l.reduce((s, g) => s + f(g), 0) / l.length).toFixed(2), out = {};
+  const kinds = { good: { reaction: 650, accuracy: 0.9 }, usual: { reaction: 950, accuracy: 0.7 }, slow: { reaction: 1500, accuracy: 0.6 }, spray: { reaction: 500, accuracy: 0.35, pace: 170 }, lazy: { reaction: 500, accuracy: 0.35, pace: 170, sweeps: false } };
+  for (const [name, o] of Object.entries(kinds)) {
+    const l = [1, 2, 3, 4, 5].map((seed) => play({ ...o, seed: seed * 991 }));
     assert.ok(l.every((g) => g.phase === 'clear'), `${name} finishes`);
-    out[name] = { seconds: mean(l, (g) => g.time / 1000), continues: mean(l, (g) => g.stats.continues), life: mean(l, (g) => g.life) };
+    out[name] = { seconds: mean(l, (g) => g.time / 1000), continues: mean(l, (g) => g.stats.continues), dry: mean(l, (g) => g.dry * 100) };
     console.log(name, JSON.stringify(out[name]));
   }
   assert.ok(out.usual.seconds > 85 && out.usual.seconds < 160);
-  assert.ok(out.good.continues < 1); assert.ok(out.slow.continues >= 1);
+  assert.ok(out.good.dry < 2 && out.usual.dry < 5, 'aiming well never runs dry');
+  assert.ok(out.spray.dry > 5, 'spraying does');
+  assert.ok(out.lazy.seconds > out.spray.seconds, 'collecting pays off');
 });

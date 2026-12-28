@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pointing, calibrate, project, Tracker, Trail, EdgeSlip, CORNERS, level, sensitivity, DIP, rolling } from '../public/aim.js';
+import { pointing, calibrate, project, Tracker, Trail, EdgeSlip, CORNERS, level, sensitivity, rolling } from '../public/aim.js';
 const D = 180 / Math.PI;
 const aimAt = (u, v, d, yaw0 = 0) => { const x = u - 0.5, y = (0.5 - v) * 9 / 16; return { yaw: yaw0 + Math.atan2(x, d) * D, pitch: Math.atan2(y, Math.hypot(x, d)) * D }; };
 
@@ -90,8 +90,8 @@ test('uneven sensor timestamps do not fake speed', async () => {
 const CAL = () => ({ yaw: 0, pitch: 0, halfYaw: 15, halfPitch: 8 });
 const hold = (e, c, from, to, ms) => { for (let t = 0; t <= ms; t += 16) e.update(c, 0, from + (to - from) * t / ms, 16); };
 test('pushing past the bottom edge compensates as soon as the phone comes back', () => {
-  const e = new EdgeSlip(), c = CAL(); hold(e, c, 0, -22, 700); hold(e, c, -22, -22, 400);
-  const y = project(c, 0, -22).y; assert.ok(Math.abs(y - 1) < 0.02, `y ${y}`); assert.ok(project(c, 0, -20).y < 0.92);
+  const e = new EdgeSlip(), c = CAL(); hold(e, c, 0, -19, 700); hold(e, c, -19, -19, 400);
+  const y = project(c, 0, -19).y; assert.ok(Math.abs(y - 1) < 0.02, `y ${y}`); assert.ok(project(c, 0, -17).y < 0.92);
 });
 test('a quick flick past the edge changes nothing', () => {
   const e = new EdgeSlip(), c = CAL(); hold(e, c, 0, -14, 60); hold(e, c, -14, 0, 60); assert.equal(c.pitch, 0);
@@ -116,22 +116,20 @@ test('sensitivity scales both axes alike', () => {
   assert.ok(Math.abs((project(s, 0, 2).y - 0.5) / (project(c, 0, 2).y - 0.5) - 1.5) < 0.001);
 });
 
-test('dipping the phone to reload fires once and leaves the aim where it was', () => {
-  for (const speed of [40, 90, 250]) {
-    const cal = { yaw: 10, pitch: 5, halfYaw: 20, halfPitch: 11 }, slip = new EdgeSlip(DIP);
-    let dips = 0, was = false;
-    const step = (yaw, pitch) => { slip.update(cal, yaw, pitch, 8); if (slip.down && !was) dips++; was = slip.down; };
-    for (let p = 5; p > -45; p -= speed * 0.008) step(10 + (5 - p) * 0.8, p);
-    for (let i = 0; i < 60; i++) step(50, -45);
-    for (let p = -45; p < 5; p += speed * 0.008) step(10 + (5 - p) * 0.8, p);
-    assert.equal(dips, 1, `speed ${speed}`);
-    assert.ok(!slip.down && Math.abs(cal.pitch - 5) < 0.01 && Math.abs(cal.yaw - 10) < 0.01, `speed ${speed}: ${cal.yaw} ${cal.pitch}`);
+test('lowering the phone leaves the aim where it was, at any speed', () => {
+  for (const speed of [4, 12, 40, 250]) for (const depth of [18, 45, 60]) {
+    const cal = { yaw: 10, pitch: 5, halfYaw: 20, halfPitch: 11 }, slip = new EdgeSlip();
+    const step = (yaw, pitch) => slip.update(cal, yaw, pitch, 8);
+    for (let p = 5; p > 5 - depth; p -= speed * 0.008) step(10 + (5 - p) * 0.8, p);
+    for (let i = 0; i < 200; i++) step(10 + depth * 0.8, 5 - depth);
+    for (let p = 5 - depth; p < 5; p += speed * 0.008) step(10 + (5 - p) * 0.8, p);
+    assert.ok(Math.abs(cal.pitch - 5) < (depth > 40 ? 0.01 : 10.01) && Math.abs(cal.yaw - 10) < 0.01, `speed ${speed} depth ${depth}: ${cal.yaw} ${cal.pitch}`);
   }
 });
 
-test('aiming low without reaching the floor never reloads', () => {
-  const cal = { yaw: 0, pitch: 0, halfYaw: 20, halfPitch: 11 }, slip = new EdgeSlip(DIP);
-  for (let i = 0; i < 100; i++) { slip.update(cal, 0, -23 * Math.sin(i / 100 * Math.PI), 8); assert.ok(!slip.down); }
+test('a hundred slow pushes never carry the reference away', () => {
+  const cal = { yaw: 0, pitch: 0, halfYaw: 20, halfPitch: 11 }, slip = new EdgeSlip();
+  for (let n = 0; n < 100; n++) { for (let i = 0; i < 80; i++) slip.update(cal, 0, cal.pitch - 25, 8); for (let i = 0; i < 20; i++) slip.update(cal, 0, cal.pitch, 8); assert.ok(Math.abs(cal.pitch) <= 10.01); }
 });
 
 test('wrist twist is read without a jump when the sensor flips', () => {
