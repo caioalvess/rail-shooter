@@ -5,6 +5,11 @@ const ease = (k) => k * k * (3 - 2 * k);
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 export const RULES = { life: 5, energy: 8, scatter: 600, floatHit: 4000, floatMiss: 7000, pull: 0.085, fov: 50, eye: 1.6, margin: 0.012, late: 80, shield: 1200, gap: 800 };
+export const POWERS = {
+  ray: { cost: 1 },
+  fire: { cost: 2, speed: 26, radius: 2, damage: 2 },
+  ice: { cost: 2, reach: 0.19, freeze: 2800, hold: 1300 },
+};
 const HP = { gun: 1, heavy: 4, runner: 2, shot: 1, boss: 18 };
 const POINTS = { gun: 100, heavy: 250, runner: 150, shot: 50, boss: 3000 };
 const RUN_SPEED = 5.2;
@@ -75,7 +80,7 @@ export class Stage {
     this.script = script; this.aspect = aspect; this.random = random;
     this.boxes = buildBoxes(script);
     this.legs = script.stops.map((s, i) => buildLeg(i ? script.stops[i - 1] : script.start, s));
-    this.time = 0; this.life = RULES.life; this.energy = RULES.energy; this.motes = []; this.enemies = []; this.events = []; this.lastHurt = -Infinity;
+    this.time = 0; this.life = RULES.life; this.energy = RULES.energy; this.motes = []; this.blasts = []; this.enemies = []; this.events = []; this.lastHurt = -Infinity;
     this.stats = { score: 0, shots: 0, hits: 0, heads: 0, streak: 0, best: 0, continues: 0, kills: 0 };
     this.go(0);
   }
@@ -91,12 +96,12 @@ export class Stage {
     this.wave = i;
     this.enemies = this.stop.waves[i].map((d) => ({
       type: d.type, hp: HP[d.type], rise: d.rise, at: place(this.stop, d.at), from: place(this.stop, d.from),
-      phase: 'wait', t0: this.time, until: this.time + d.delay, attackAt: null, hitAt: -Infinity,
+      phase: 'wait', t0: this.time, until: this.time + d.delay, attackAt: null, hitAt: -Infinity, frozen: 0,
     }));
   }
 
   resume() {
-    this.life = RULES.life; this.energy = RULES.energy; this.motes = []; this.lastHurt = this.time;
+    this.life = RULES.life; this.energy = RULES.energy; this.motes = []; this.blasts = []; this.lastHurt = this.time;
     const hp = this.boss?.hp;
     this.stats = { ...this.stats, score: 0, streak: 0, continues: this.stats.continues + 1 };
     this.phase = 'fight'; this.launch(this.wave);
@@ -204,12 +209,12 @@ export class Stage {
     if (e.phase === 'closed' || e.phase === 'volley') {
       if (e.volley > 0) {
         const side = [-1.1, 1.1, 0][e.volley % 3], c = this.core(this.position(e));
-        this.enemies.push({ type: 'shot', hp: 1, from: c, at: place(this.stop, [side, 1.2, 1.5]), phase: 'fly', t0: this.time, warnAt: this.time, until: this.time + 2500, attackAt: this.time + 2500, hitAt: -Infinity });
+        this.enemies.push({ type: 'shot', hp: 1, from: c, at: place(this.stop, [side, 1.2, 1.5]), phase: 'fly', t0: this.time, warnAt: this.time, until: this.time + 2500, attackAt: this.time + 2500, hitAt: -Infinity, frozen: 0 });
         this.emit('launch', { p: c });
         e.volley--;
         return this.set(e, 'volley', e.volley ? 850 : 1900);
       }
-      e.taken = 0;
+      e.taken = 0; e.held = false;
       this.emit('open');
       return this.set(e, 'open', 2800);
     }
@@ -247,6 +252,9 @@ export class Stage {
     if (this.phase === 'dead' || this.phase === 'clear') { this.time += dt; return; }
     this.time += dt;
     this.gather(aim);
+    for (const e of this.enemies) if (e.frozen > 0) { const d = Math.min(dt, e.frozen); e.frozen -= d; e.t0 += d; e.until += d; if (e.attackAt) { e.attackAt += d; e.warnAt += d; } }
+    for (const b of this.blasts.filter((x) => this.time >= x.at)) this.explode(b);
+    this.blasts = this.blasts.filter((x) => this.time < x.at);
     if (this.phase === 'move') {
       if (this.time - this.since < this.stop.travel) return;
       this.phase = 'fight'; this.launch(0);
@@ -287,35 +295,96 @@ export class Stage {
       }
     }
     const depth = best?.depth ?? Math.min(wall, 60);
-    return { ...best, p: ray.o.map((v, i) => v + ray.d[i] * depth) };
+    return { ...best, depth, p: ray.o.map((v, i) => v + ray.d[i] * depth) };
   }
 
-  shoot(x, y, t = this.time) {
-    if (this.phase === 'dead' || this.phase === 'clear') return { result: 'none' };
-    if (this.energy <= 0) { this.emit('empty'); return { result: 'empty' }; }
-    this.energy--;
-    const s = this.stats, h = this.trace(x, y, t), counts = this.phase === 'fight' && this.enemies.length > 0;
-    if (counts) s.shots++;
-    if (!h.e) { if (counts) s.streak = 0; this.scatter(h, 1); this.emit('miss', { p: h.p }); return { result: 'miss', p: h.p }; }
-    const e = h.e;
-    s.hits++;
-    if (h.part === 'armor') { this.scatter(h, 1); this.emit('clink', { p: h.p }); return { result: 'clink', p: h.p }; }
-    s.streak++; s.best = Math.max(s.best, s.streak); e.hitAt = this.time;
-    if (h.part === 'head') s.heads++;
-    e.hp -= h.part === 'head' ? 2 : 1;
-    const bonus = 10 * Math.min(s.streak, 10), dead = e.hp <= 0;
-    let points = bonus + (h.part === 'head' ? 100 : 0) + (h.part === 'core' ? 50 : 0) + (dead ? POINTS[e.type] : 0);
-    this.scatter(h, dead ? 2 : 1);
+  center(e, t = this.time) {
+    if (e.type === 'boss') return this.core(this.position(e, t));
+    const p = this.position(e, t);
+    return e.type === 'shot' ? p : [p[0], p[1] + 0.95 - this.crouch(e, t) / 2, p[2]];
+  }
+
+  strike(e, damage, part, p) {
+    const s = this.stats, shatter = e.frozen > 0;
+    e.hitAt = this.time; e.frozen = 0;
+    if (part === 'head') s.heads++;
+    e.hp -= shatter ? damage * 2 : damage;
+    const dead = e.hp <= 0, bonus = 10 * Math.min(s.streak, 10);
+    const points = bonus + (part === 'head' ? 100 : 0) + (part === 'core' ? 50 : 0) + (shatter ? 50 : 0) + (dead ? POINTS[e.type] : 0);
+    if (shatter) this.emit('shatter', { p });
     if (dead) {
       e.gone = true; s.kills++;
-      this.emit('kill', { p: h.p, type: e.type, corpse: { ...e, pos: this.position(e), low: this.crouch(e) } });
+      this.emit('kill', { p, type: e.type, corpse: { ...e, pos: this.position(e), low: this.crouch(e) } });
       if (e.type === 'boss') { for (const o of this.enemies) o.gone = true; this.lastHurt = this.time; }
       this.enemies = this.enemies.filter((o) => !o.gone);
     } else {
-      this.emit('hit', { p: h.p });
-      if (e.type === 'boss' && ++e.taken >= 6) e.until = Math.min(e.until, this.time);
+      this.emit('hit', { p });
+      if (e.type === 'boss' && (e.taken += damage) >= 6) e.until = Math.min(e.until, this.time);
     }
     s.score += points;
+    return { dead, points };
+  }
+
+  score(struck) {
+    const s = this.stats;
+    if (struck) { s.hits++; s.streak++; s.best = Math.max(s.best, s.streak); } else s.streak = 0;
+  }
+
+  shoot(x, y, t = this.time, power = 'ray') {
+    if (this.phase === 'dead' || this.phase === 'clear') return { result: 'none' };
+    const { cost } = POWERS[power];
+    if (this.energy < cost) { this.emit('empty'); return { result: 'empty' }; }
+    this.energy -= cost;
+    const counts = this.phase === 'fight' && this.enemies.length > 0;
+    if (counts) this.stats.shots++;
+    const h = this.trace(x, y, t);
+    this.emit('cast', { power, p: h.p });
+    if (power === 'fire') return this.throwFire(h, counts);
+    if (power === 'ice') return this.castIce(x, y, t, h, counts);
+    if (!h.e) { if (counts) this.score(false); this.scatter(h, 1); this.emit('miss', { p: h.p }); return { result: 'miss', p: h.p }; }
+    if (h.part === 'armor') { this.stats.hits++; this.scatter(h, 1); this.emit('clink', { p: h.p }); return { result: 'clink', p: h.p }; }
+    this.score(true);
+    const { dead, points } = this.strike(h.e, h.part === 'head' ? 2 : 1, h.part, h.p);
+    this.scatter(h, dead ? 2 : 1);
     return { result: dead ? 'kill' : 'hit', part: h.part, points, p: h.p };
+  }
+
+  throwFire(h, counts) {
+    const flight = clamp(h.depth / POWERS.fire.speed * 1000, 120, 900);
+    this.blasts.push({ p: h.p, e: h.e, part: h.part, off: h.e && this.center(h.e).map((v, i) => h.p[i] - v), counts, born: this.time, at: this.time + flight });
+    return { result: 'thrown', p: h.p };
+  }
+
+  blastPoint(b) { return b.e && this.enemies.includes(b.e) ? (b.p = this.center(b.e).map((v, i) => v + b.off[i])) : b.p; }
+
+  explode(b) {
+    const p = this.blastPoint(b), { radius, damage } = POWERS.fire;
+    this.emit('blast', { p });
+    const near = this.enemies.filter((e) => e.phase !== 'wait' && !e.gone && Math.hypot(...this.center(e).map((v, i) => v - p[i])) < radius + (e === b.e ? 9 : 0));
+    const open = near.filter((e) => e.type !== 'boss' || (e.phase === 'open' && (e !== b.e || b.part === 'core')));
+    if (near.length > open.length) this.emit('clink', { p });
+    if (b.counts || open.length) this.score(open.length > 0);
+    let kills = 0;
+    for (const e of open) if (!e.gone) { const at = this.center(e), r = this.strike(e, damage, e.type === 'boss' ? 'core' : 'body', at); kills += r.dead; this.emit('points', { p: at, points: r.points }); }
+    this.scatter({ p, e: open[0] }, POWERS.fire.cost + kills);
+  }
+
+  castIce(x, y, t, h, counts) {
+    const { reach, freeze, hold, cost } = POWERS.ice, caught = [];
+    for (const e of [...this.enemies]) {
+      if (e.phase === 'wait' || e.phase === 'hide' || e.gone) continue;
+      const q = this.toScreen(this.aimPoint(e, t), t);
+      if (e !== h.e && (q.depth < 0.5 || Math.hypot((q.x - x) * this.aspect, q.y - y) > reach || this.wall(this.ray(q.x, q.y, t)) < q.depth - 0.5)) continue;
+      if (e.type === 'boss') { if (e.phase === 'open' && !e.held) { e.held = true; e.until += hold; caught.push(e); } continue; }
+      caught.push(e);
+      if (e.type === 'shot') this.strike(e, 1, 'shot', this.position(e)); else e.frozen = freeze;
+      this.emit('freeze', { p: this.center(e) });
+    }
+    if (counts) this.score(caught.length > 0);
+    if (h.part === 'armor' && !caught.length) this.emit('clink', { p: h.p });
+    const points = caught.length * 20;
+    this.stats.score += points;
+    this.scatter({ p: caught.length ? this.center(caught[0]) : h.p, e: caught[0] }, cost);
+    return { result: caught.length ? 'hit' : 'miss', points, p: h.p };
   }
 }

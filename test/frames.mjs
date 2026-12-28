@@ -14,7 +14,9 @@ try {
     const measure = async (name, ms) => { const d = []; let last = performance.now(), on = true; const f = (t) => { const n = performance.now(); d.push(n - last); last = n; if (on) requestAnimationFrame(f); }; requestAnimationFrame(f); await wait(ms); on = false; d.splice(0, 5); d.sort((a, b) => a - b); const q = (k) => +d[Math.floor(k * (d.length - 1))].toFixed(1); res[name] = { fps: Math.round(1000 / (d.reduce((s, v) => s + v, 0) / d.length)), p50: q(0.5), p99: q(0.99), max: q(1) }; };
     await wait(800); await measure('walking', 3000);
     const g = window.__game.game; g.lastHurt = 1e12;
-    g.go(2); g.phase = 'fight'; g.launch(3); await wait(800); await measure('crowd', 6000);
+    g.go(2); g.phase = 'fight'; g.launch(3); g.update = ((u) => (dt, aim) => { g.energy = 8; u(dt, aim); })(g.update.bind(g)); let n = 0;
+    const cast = setInterval(() => { window.__game.roll = [0, -45, 45][Math.floor(n++ / 4) % 3]; document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: innerWidth * (0.3 + 0.4 * Math.random()), clientY: innerHeight * 0.45 })); }, 220);
+    await wait(800); await measure('spells', 6000); clearInterval(cast);
     return res;
   });
   console.log(JSON.stringify(out, null, 1));

@@ -87,14 +87,14 @@ export class View {
       root.position.set(p[0], p[1], p[2]);
       if (e.type === 'boss') root.rotation.y = -stage.stop.yaw * RAD; else this.face(root);
       body.position.y = -stage.crouch(e, t);
-      if (legs) { const swing = ['in', 'back', 'run'].includes(e.phase) ? 0.7 * Math.sin(t / 70) : 0; legs[0].rotation.x = swing; legs[1].rotation.x = -swing; }
+      if (legs) { const swing = !e.frozen && ['in', 'back', 'run'].includes(e.phase) ? 0.7 * Math.sin(t / 70) : 0; legs[0].rotation.x = swing; legs[1].rotation.x = -swing; }
       if (doors) {
         const k = e.phase === 'open' ? Math.min(1, (t - e.t0) / 180) : Math.max(0, e.phase === 'closed' ? 1 - (t - e.t0) / 180 : 0);
         doors[0].position.x = -0.33 - 0.62 * k; doors[1].position.x = 0.33 + 0.62 * k;
         core.position.z = 0.55 + 0.5 * k;
       }
-      const lit = t - e.hitAt < 90;
-      if (lit !== root.userData.lit) { root.userData.lit = lit; for (const m of body.children) m.material.emissive.setHex(lit ? 0xffffff : 0); }
+      const lit = t - e.hitAt < 90 ? 0xffffff : e.frozen > 0 ? 0x1f8fa8 : 0;
+      if (lit !== root.userData.lit) { root.userData.lit = lit; for (const m of body.children) m.material.emissive.setHex(lit); }
     }
     this.corpses = this.corpses.filter((k) => { const ok = t - k.t < 900 && t >= k.t; if (!ok) this.drop(k.root); return ok; });
     for (const { root, corpse, t: at } of this.corpses) {

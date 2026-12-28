@@ -1,5 +1,7 @@
 import { Tracker, Trail, EdgeSlip, CORNERS, calibrate, level, sensitivity, project, wrap } from './aim.js';
-import { Stage, RULES } from './stage.js';
+import { Stage, RULES, POWERS } from './stage.js';
+import * as draw from './fx.js';
+import { SEAL } from './hands.js';
 import { Practice } from './practice.js';
 import { View } from './view.js';
 import stage1 from './stage1.js';
@@ -23,7 +25,7 @@ try { span = TV ? null : JSON.parse(store.get('span') ?? 'null'); } catch {}
 let sens = Number(store.get('sens')) || (TV ? 1 : 1.15), sensShown = 0;
 const fromSpan = () => sensitivity(level({ yaw: 0, pitch: 0, ...span }, innerWidth / innerHeight), sens);
 let mode = 'join', cal = span && fromSpan(), aligned = false, firstCorner = null, mouse = false, connected = false, centering = false, notice = '', debug = false;
-let cursor = { x: 0.5, y: 0.5 }, clock = 0, prev = performance.now(), fx = [], buttons = [], lockUntil = 0, holdUntil = 0, dry = false, roll = 0, rollBase = null, castAt = -1e9, gainAt = -1e9, showHands = true, hurtAt = -1e9, emptyAt = -1e9, session = null;
+let cursor = { x: 0.5, y: 0.5 }, clock = 0, prev = performance.now(), fx = [], buttons = [], lockUntil = 0, holdUntil = 0, dry = false, roll = 0, rollBase = null, castAt = -1e9, gainAt = -1e9, power = 'ray', powerAt = -1e9, castPower = 'ray', showHands = true, hurtAt = -1e9, emptyAt = -1e9, session = null;
 const seen = new Set();
 
 let rec = [];
@@ -109,7 +111,7 @@ function setMode(m) { mode = m; $('join').hidden = m !== 'join'; if (PHONE_TEXT[
 
 function newGame() {
   game = practice ? new Practice(ROUND) : new Stage(stage1, W / H);
-  if (!practice) view.load(game);
+  if (!practice) { view.load(game); const c = new OffscreenCanvas(64, 64).getContext('2d'); for (const p of Object.keys(POWERS)) draw.title(c, p, W, H, 0.5); }
   fx = []; hurtAt = emptyAt = -1e9;
   quick({ k: 'ammo', n: 1 });
   setMode('play');
@@ -175,6 +177,16 @@ function onAction(m, now) {
   if (mode === 'play' && !centering) shoot(Math.min(now, tracker.toScreenClock(m.t)) - displayDelay, now);
 }
 
+const TWIST = 28, UNTWIST = 18;
+function choosePower(now) {
+  if (!mouse && (slip.down || !aligned || Math.abs(cursor.y - 0.5) > 0.8)) return;
+  const d = mouse ? roll : wrap(roll - (rollBase ?? 0));
+  const next = d < -TWIST ? 'fire' : d > TWIST ? 'ice' : Math.abs(d) < UNTWIST ? 'ray' : power;
+  if (next === power) return;
+  power = next; powerAt = now; note('power', power, Math.round(d));
+  sounds.seal();
+}
+
 function shoot(seenAt, now) {
   const a = trail.at(seenAt);
   if (!a) return;
@@ -187,12 +199,12 @@ function shoot(seenAt, now) {
     return;
   }
   note('shot', x, y, game.enemies.filter((e) => e.phase !== 'wait').map((e) => { const q = game.toScreen(game.aimPoint(e, time), time); return [+q.x.toFixed(4), +q.y.toFixed(4), +(game.parts(e, time)[0].r * q.scale || 0).toFixed(3), e.phase === 'aim' ? 0 : 1, e.type, e.phase]; }));
-  const h = game.shoot(a.x, a.y, time);
-  note('result', h.result, h.part, game.energy, game.life);
+  const h = game.shoot(a.x, a.y, time, power);
+  note('result', h.result, h.part, game.energy, game.life, power);
   if (h.result === 'empty') { emptyAt = now; return; }
   if (h.result === 'none') return;
-  sounds.gun(); castAt = now;
-  fx.push({ ray: showHands, p: h.p, t: now, text: h.points && (h.part === 'head' ? `Cabeça +${h.points}` : `+${h.points}`), dull: h.result === 'clink' });
+  castAt = now; castPower = power;
+  fx.push({ cast: power, seed: now % 1000, p: h.p, t: now, text: h.points && (h.part === 'head' ? `Cabeça +${h.points}` : `+${h.points}`), dull: h.result === 'clink' });
 }
 
 let audio, hiss;
@@ -215,7 +227,13 @@ function sound(type, from, to, ms, volume, wait = 0) {
   v.connect(audio.destination); o.start(t); o.stop(end);
 }
 const sounds = {
-  gun: () => sound('noise', 6000, 300, 160, 0.4),
+  ray: () => { sound('noise', 9000, 700, 170, 0.35); sound('sawtooth', 1800, 90, 130, 0.16); },
+  fire: () => { sound('noise', 500, 2600, 260, 0.45); sound('sine', 150, 60, 260, 0.35); },
+  ice: () => { sound('noise', 9000, 5000, 240, 0.16); [1900, 2500, 3200].forEach((f, i) => sound('triangle', f, f * 0.8, 170, 0.09, i * 40)); },
+  blast: () => { sound('noise', 1800, 60, 520, 0.7); sound('sine', 120, 32, 420, 0.5); },
+  freeze: () => sound('triangle', 2600, 3600, 140, 0.1),
+  shatter: () => { sound('noise', 12000, 3000, 220, 0.35); sound('triangle', 3400, 1500, 160, 0.14); },
+  seal: () => { sound('noise', 3000, 1200, 60, 0.3); sound('sine', 330, 660, 200, 0.16, 50); },
   hit: () => sound('triangle', 880, 1500, 110, 0.25),
   miss: () => sound('square', 170, 60, 140, 0.2),
   kill: () => { sound('triangle', 700, 1500, 110, 0.25); sound('sawtooth', 300, 60, 260, 0.12); },
@@ -236,7 +254,7 @@ function text(s, x, y, size, align = 'center', color = '#fff') { g.font = `600 $
 
 function warnings() {
   for (const e of game.enemies) {
-    if (!e.attackAt || e.attackAt < game.time || !['in', 'aim', 'run', 'fly'].includes(e.phase)) continue;
+    if (!e.attackAt || e.attackAt < game.time || e.frozen > 0 || !['in', 'aim', 'run', 'fly'].includes(e.phase)) continue;
     const k = Math.min(1, (e.attackAt - game.time) / (e.attackAt - e.warnAt)), q = game.toScreen(game.aimPoint(e));
     if (q.depth < 0.5) continue;
     g.lineWidth = H * 0.007; g.strokeStyle = k > 0.5 ? '#fff' : k > 0.25 ? '#ffd23f' : '#ff4030';
@@ -248,10 +266,37 @@ const spark = document.createElement('canvas');
 spark.width = spark.height = 64;
 { const c = spark.getContext('2d'), r = c.createRadialGradient(32, 32, 0, 32, 32, 32); for (const [k, v] of [[0, '#fff'], [0.22, '#d8f0ff'], [0.42, '#3aa2ffcc'], [1, '#1a6fe000']]) r.addColorStop(k, v); c.fillStyle = r; c.fillRect(0, 0, 64, 64); }
 
+const inside = (v) => Math.min(1, Math.max(0, v));
+function spot(p) { const q = game.toScreen(p); return q.depth < 0.5 ? { x: 0.5, y: 0.95 } : { x: inside(q.x), y: inside(q.y) }; }
+function incoming() { const m = game.motes?.find((x) => x.fly); return m && spot(m.at); }
+
+function aura(now) {
+  if (!showHands || !view.hands.left) return;
+  const px = (p) => ({ x: p.x * W, y: p.y * H }), since = now - powerAt;
+  draw.handAura(g, power, px(view.hands.store()), view.hands.tips().map(px), H, now / 1000, view.hands.energy, Math.max(0, 1 - since / 400));
+  if (since < SEAL) { const c = Math.sin(Math.PI * since / SEAL); draw.star(g, W / 2, H * 0.84, H * 0.11 * c, 10, Math.floor(since / 45), draw.TONES[power], 0.9); }
+}
+
+function spells(now) {
+  const from = view.hands.muzzle(), a = { x: from.x * W, y: from.y * H };
+  for (const e of game.enemies) if (e.frozen > 0) { const q = game.toScreen(game.center(e)); if (q.depth > 0.5) draw.crystals(g, q.x * W, q.y * H, Math.min(0.85 * q.scale, 0.13) * H, e.frozen, e.at[0]); }
+  for (const b of game.blasts) { const q = game.toScreen(game.blastPoint(b)); if (q.depth > 0.3) draw.fireball(g, a, { x: q.x * W, y: q.y * H }, Math.min(1, (game.time - b.born) / (b.at - b.born)), H, now / 1000, q.scale); }
+  for (const f of fx) {
+    const q = f.p && game.toScreen(f.p), age = now - f.t;
+    if (!q || q.depth < 0.3) continue;
+    const to = { x: q.x * W, y: q.y * H };
+    if (f.cast && age < 130) draw.speedLines(g, W, H, to.x, to.y, age / 130, draw.TONES[f.cast][2]);
+    if (f.cast === 'ray' && age < 170) draw.lightning(g, a, to, age / 170, H, f.seed);
+    if (f.cast === 'ice' && age < 320) draw.iceFan(g, a, to, age / 320, H, f.seed);
+    if (f.blast) draw.explosion(g, to.x, to.y, POWERS.fire.radius * q.scale * H, age / 500, f.seed);
+    if (f.shatter && age < 420) draw.shatter(g, to.x, to.y, Math.min(0.8 * q.scale, 0.16) * H, age / 420, f.seed);
+  }
+}
+
 function motes() {
   const hand = view.hands.store();
   for (const m of game.motes) {
-    const s = game.mote(m), q = game.toScreen(s.p), k = s.home * s.home, side = Math.sin(Math.PI * s.home) * 0.06;
+    const s = game.mote(m), q = m.fly ? spot(s.p) : game.toScreen(s.p), k = s.home * s.home, side = Math.sin(Math.PI * s.home) * 0.06;
     if (q.depth < 0.3 && !m.fly) continue;
     const x = (q.x + (hand.x - q.x) * k) * W, y = (q.y + (hand.y - q.y) * k - side) * H, age = (game.time - m.born) / 1000;
     const loose = m.fly ? 0.02 * (1 - k) : 0.022 + 0.05 * Math.sin(Math.PI * s.gathered), n = 5 + 2 * m.amount;
@@ -267,18 +312,23 @@ function motes() {
 function hud(now) {
   const m = 0.035 * W, u = H * 0.032;
   for (let i = 0; i < RULES.life; i++) { g.fillStyle = '#15181d'; g.fillRect(m + i * u * 1.35 - 3, H * 0.05 - 3, u + 6, u + 6); g.fillStyle = i < game.life ? '#ff4030' : '#565c65'; g.fillRect(m + i * u * 1.35, H * 0.05, u, u); }
-  for (let i = 0; i < RULES.energy; i++) { g.fillStyle = '#15181d'; g.fillRect(m + i * u * 0.75 - 3, H * 0.89 - 3, u * 0.45 + 6, u * 1.6 + 6); g.fillStyle = i < game.energy ? '#4db4ff' : '#565c65'; g.fillRect(m + i * u * 0.75, H * 0.89, u * 0.45, u * 1.6); }
+  for (let i = 0; i < RULES.energy; i++) { g.fillStyle = '#15181d'; g.fillRect(m + i * u * 0.75 - 3, H * 0.89 - 3, u * 0.45 + 6, u * 1.6 + 6); g.fillStyle = i < game.energy ? draw.TONES[power][1] : '#565c65'; g.fillRect(m + i * u * 0.75, H * 0.89, u * 0.45, u * 1.6); }
   text(String(game.stats.score), W - m, H * 0.085, 0.055, 'right');
   if (game.stats.streak > 2) text(`${game.stats.streak} seguidos`, W - m, H * 0.13, 0.032, 'right', '#ffd23f');
   const boss = game.phase === 'fight' && game.boss;
   if (boss) { const w = W * 0.36; g.fillStyle = '#15181d'; g.fillRect(W / 2 - w / 2 - 4, H * 0.05 - 4, w + 8, u * 0.8 + 8); g.fillStyle = '#ff4030'; g.fillRect(W / 2 - w / 2, H * 0.05, w * boss.hp / 18, u * 0.8); if (boss.phase === 'open') text('Atire no núcleo', W / 2, H * 0.15, 0.04); }
-  if (!game.energy) { text('Sem energia', W / 2, H * 0.25, now - emptyAt < 150 ? 0.075 : 0.06, 'center', '#8fd0ff'); text('Passe a mira nas luzes azuis para puxar de volta', W / 2, H * 0.31, 0.04); }
+  if (now - emptyAt < 700 && game.energy) text(`${power === 'fire' ? 'Fogo' : 'Gelo'} gasta 2 energias`, W / 2, H * 0.25, 0.05);
+  else if (!game.energy) { text('Sem energia', W / 2, H * 0.25, now - emptyAt < 150 ? 0.075 : 0.06, 'center', '#8fd0ff'); text('Passe a mira nas luzes azuis para puxar de volta', W / 2, H * 0.31, 0.04); }
+  else if (game.index === 0 && game.phase === 'move' && game.time > 3300) { text('Gire o celular para trocar de poder', W / 2, H * 0.25, 0.04); text('Esquerda: fogo. Reto: raio. Direita: gelo.', W / 2, H * 0.31, 0.04); }
   else if (game.index === 0 && game.phase === 'move') { text('Cada tiro solta energia, e ela volta sozinha', W / 2, H * 0.25, 0.04); text('Passe a mira nas luzes azuis para puxar antes', W / 2, H * 0.31, 0.04); }
 }
 
 function react(now) {
   for (const e of game.drain()) {
     if (e.k === 'gain') gainAt = now;
+    if (e.k === 'cast') { sounds[e.power](); continue; }
+    if (['blast', 'shatter'].includes(e.k)) fx.push({ p: e.p, t: now, [e.k]: true, seed: now % 1000 });
+    if (e.k === 'points') fx.push({ p: e.p, t: now, text: `+${e.points}` });
     if (!['miss', 'hit', 'gain'].includes(e.k)) note('ev', e.k, e.type, game.index, game.wave);
     if (e.k === 'hurt') hurtAt = now;
     if (e.k === 'kill') view.kill(e.corpse, e.t);
@@ -307,12 +357,14 @@ function frame() {
   } else if (mode === 'over') { clock += dt; if (!practice) game.update(dt); }
 
   if (!mouse && cal) { const a = tracker.at(now); if (a) { if (aligned && !centering && connected) slip.update(cal, a.yaw, a.pitch, dt); cursor = project(cal, a.yaw, a.pitch); } }
+  if (mode === 'play' && !practice) choosePower(now);
   trail.add(now, cursor.x, cursor.y);
   if (connected && mode !== 'join') note('f', +cursor.x.toFixed(4), +cursor.y.toFixed(4));
 
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  fx = fx.filter((f) => now - f.t < 500);
   const world = !practice && game && ['play', 'over', 'center'].includes(mode);
-  if (world) { view.render(game, showHands && mode === 'play' && { x: cursor.x, y: cursor.y, twist: mouse ? roll : wrap(roll - (rollBase ?? 0)), down: slip.down, cast: castAt, gain: gainAt, now, dt }); g.clearRect(0, 0, W, H); } else { g.fillStyle = '#15181d'; g.fillRect(0, 0, W, H); }
+  if (world) { view.render(game, showHands && mode === 'play' && { x: cursor.x, y: cursor.y, twist: mouse ? roll : wrap(roll - (rollBase ?? 0)), down: slip.down, cast: castAt, castPower, power, since: now - powerAt, incoming: incoming(), gain: gainAt, now, dt }); g.clearRect(0, 0, W, H); } else { g.fillStyle = '#15181d'; g.fillRect(0, 0, W, H); }
   if (world && (mode !== 'play' || centering)) { g.fillStyle = '#15181dbb'; g.fillRect(0, 0, W, H); }
 
   if (mode === 'corner0' || mode === 'corner1') {
@@ -330,7 +382,9 @@ function frame() {
   if (mode === 'play' && !practice) {
     if (now - hurtAt < 350) { g.fillStyle = `rgba(255,40,30,${0.45 * (1 - (now - hurtAt) / 350)})`; g.fillRect(0, 0, W, H); }
     if (dry !== !game.energy) { dry = !game.energy; quick({ k: 'ammo', n: game.energy }); }
-    warnings(); motes(); hud(now);
+    spells(now); warnings(); motes(); aura(now); hud(now);
+    const shown = (now - powerAt - SEAL * 0.8) / 700;
+    if (shown > 0 && shown < 1) draw.title(g, power, W, H, shown);
   }
   if (mode === 'play' && now < holdUntil) text('Continuando', W / 2, H * 0.4, 0.07);
   if (mode === 'center') { bull(W / 2, H / 2, 0.07 * H); text('Aponte o celular para o alvo e toque', W / 2, H * 0.68, 0.05); text('A mira aparece depois deste tiro. Mudou de lugar ou de tela? Toque em Recalibrar no celular.', W / 2, H * 0.75, 0.028); }
@@ -343,14 +397,13 @@ function frame() {
     for (const b of buttons) { bull(b.x * W, H * 0.56, 0.07 * H); text(b.label, b.x * W, H * 0.72, 0.045); }
   }
 
-  fx = fx.filter((f) => now - f.t < 500);
   for (const f of fx) {
     if (mode !== 'play') break;
     const k = (now - f.t) / 500, q = f.p ? game.toScreen(f.p) : f, x = q.x * W, y = q.y * H;
     if (f.p && q.depth < 0.3) continue;
     g.globalAlpha = 1 - k; g.lineWidth = 4; g.strokeStyle = f.text ? '#ffd23f' : f.dull ? '#7fb8ff' : '#e6eaf0';
     if (f.bolt) { g.strokeStyle = '#ff4030'; g.lineWidth = H * 0.012 * (1 - k); g.beginPath(); g.moveTo(x, y); g.lineTo(W / 2, H); g.stroke(); g.globalAlpha = 1; continue; }
-    if (f.ray && now - f.t < 110) { const a = 1 - (now - f.t) / 110, from = view.hands.muzzle(); g.globalAlpha = a; g.lineCap = 'round'; for (const [w, c] of [[0.022, '#3aa2ff66'], [0.007, '#e8f5ff']]) { g.lineWidth = w * H * a; g.strokeStyle = c; g.beginPath(); g.moveTo(from.x * W, from.y * H); g.lineTo(x, y); g.stroke(); } g.globalAlpha = 1 - k; g.lineWidth = 4; g.strokeStyle = f.text ? '#ffd23f' : '#e6eaf0'; }
+    if (f.blast || f.shatter) { g.globalAlpha = 1; continue; }
     g.beginPath(); g.arc(x, y, (f.r ?? 0.015) * H * (1 + k), 0, 7); g.stroke();
     if (f.text) text(f.text, x, y - H * (0.06 + 0.04 * k), 0.04);
     g.globalAlpha = 1;
@@ -385,6 +438,7 @@ addEventListener('pointerdown', (e) => {
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('keydown', (e) => {
   if (e.key === 'm' && mode === 'join') { mouse = true; newGame(); }
+  if (mouse && '123'.includes(e.key)) roll = [0, -45, 45][e.key - 1];
   if (e.key === 'h') showHands = !showHands;
   if (e.key === 't') { practice = !practice; game = null; if (mode === 'play' || mode === 'over') newGame(); }
   if (e.key === 'd') debug = !debug;
@@ -395,11 +449,11 @@ addEventListener('keydown', (e) => {
 
 if (query.has('test')) window.__game = {
   get game() { return game; },
-  view, set roll(v) { roll = v; },
+  view, get power() { return power; }, set roll(v) { roll = v; },
   get s() {
     const base = { mode, cal, aligned, sens, cursor, direct: isDirect(), rtt, hz: samples.length, W, H, stats: game?.stats };
     if (practice) return { ...base, targets: game ? game.targets.map((t) => ({ ...game.where(t, game.time, W, H), r: t.r * H, amp: t.amp })) : [] };
-    return { ...base, phase: game?.phase, index: game?.index, wave: game?.wave, life: game?.life, energy: game?.energy, motes: game?.motes?.map((m) => ({ ...game.toScreen(m.at), ready: game.mote(m).ready, flying: Boolean(m.fly) })), time: game?.time,
+    return { ...base, power, phase: game?.phase, index: game?.index, wave: game?.wave, life: game?.life, energy: game?.energy, motes: game?.motes?.map((m) => ({ ...game.toScreen(m.at), ready: game.mote(m).ready, flying: Boolean(m.fly) })), time: game?.time,
       enemies: game ? game.enemies.map((e) => { const q = game.toScreen(game.aimPoint(e)); return { type: e.type, phase: e.phase, attackAt: e.attackAt, x: q.x, y: q.y, open: game.trace(q.x, q.y, game.time).e === e }; }) : [] };
   },
 };

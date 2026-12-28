@@ -13,20 +13,22 @@ try {
   const tv = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
   const ph = await (await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true })).newPage();
   for (const [n, p] of [['tv', tv], ['phone', ph]]) { p.on('pageerror', (e) => errors.push(`${n}: ${e.message}`)); p.on('console', (m) => m.type() === 'error' && !/404/.test(m.text()) && errors.push(`${n}: ${m.text()}`)); }
+  await tv.addInitScript(() => { window.far = 0; const t = setInterval(() => { const h = window.__game?.view?.hands; if (h?.left) window.far = Math.max(window.far, Math.abs(h.left.root.position.x + 0.2), Math.abs(h.right.root.position.x - 0.18)); }, 16); });
   const st = () => tv.evaluate(() => window.__game.s), nap = (ms) => new Promise((r) => setTimeout(r, ms));
   const shot = (name) => tv.screenshot({ path: `test/shots/${name}.png` });
   const until = async (f, what, ms = 10000) => { const e = Date.now() + ms; for (;;) { const s = await st(); if (f(s)) return s; if (Date.now() > e) throw new Error('timeout ' + what + JSON.stringify(s)); await nap(20); } };
   await tv.goto(`http://localhost:${PORT}/?tv&test`); await tv.waitForSelector('#qr svg', { timeout: 8000 });
   await ph.goto(url); await ph.tap('#start');
   await ph.evaluate(() => {
-    window.aim = { u: 0.5, v: 0.5 }; const cur = { u: 0.5, v: 0.5 };
+    window.aim = { u: 0.5, v: 0.5, roll: 0 }; const cur = { u: 0.5, v: 0.5 };
     setInterval(() => {
       cur.u += (aim.u - cur.u) * 0.35; cur.v += (aim.v - cur.v) * 0.35;
       const x = cur.u - 0.5, y = (0.5 - cur.v) * 9 / 16, D = 180 / Math.PI, n = () => (Math.random() - 0.5) * 0.06;
-      dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: ((-170 - Math.atan2(x, 1.5) * D) % 360 + 360) % 360 + n(), beta: 12 + Math.atan2(y, Math.hypot(x, 1.5)) * D + n(), gamma: 35 }));
+      dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: ((-170 - Math.atan2(x, 1.5) * D) % 360 + 360) % 360 + n(), beta: 12 + Math.atan2(y, Math.hypot(x, 1.5)) * D + n(), gamma: 35 + aim.roll }));
     }, 16);
   });
   const point = (u, v) => ph.evaluate(([u, v]) => { aim.u = u; aim.v = v; }, [u, v]);
+  const twist = (r) => ph.evaluate((r) => { aim.roll = r; }, r);
   const fire = () => ph.tap('#fire');
   const collect = async () => { const m = (await st()).motes.find((x) => x.ready && !x.flying); if (m) { await point(m.x, m.y); await nap(230); } else await nap(40); };
   await until((s) => s.mode === 'corner0' && s.direct, 'corner0');
@@ -43,7 +45,14 @@ try {
   assert.ok(Math.abs(back.cal.pitch - cal.pitch) < 0.05 && Math.abs(back.cal.yaw - cal.yaw) < 0.05, `${back.cal.pitch} ${cal.pitch}`);
   assert.ok(Math.hypot(back.cursor.x - 0.5, back.cursor.y - 0.5) < 0.02); console.log('lowering the phone in steps leaves the aim intact: ok');
 
+  for (const [r, name] of [[-20, 'ray'], [-40, 'fire'], [-22, 'fire'], [0, 'ray'], [40, 'ice'], [0, 'ray']]) {
+    await twist(r); await nap(200); const s = await st(); assert.equal(s.power, name, `twist ${r}`); assert.ok(Math.hypot(s.cursor.x - back.cursor.x, s.cursor.y - back.cursor.y) < 0.01, `twist ${r} moves the aim`);
+  }
+  console.log('wrist twist picks the power and never moves the aim: ok');
   await until((s) => s.enemies.some((e) => e.phase === 'aim'), 'first enemy', 12000);
+  { const e = (await st()).enemies[0], had = (await st()).energy; await twist(40); await point(e.x, e.y); await nap(350); await fire(); await nap(70); await shot('s-ice'); assert.ok(await tv.evaluate(() => window.__game.game.enemies[0].frozen > 0)); assert.ok((await st()).energy <= had - 1);
+    await tv.evaluate(() => { window.__game.game.energy = 8; }); await twist(-40); await nap(420); await fire(); await until((s) => s.stats.kills === 1, 'fire kill', 2000); await nap(90); await shot('s-fire'); await twist(0); console.log('freeze, then burn, with the phone: ok'); }
+  await until((s) => s.enemies.some((e) => e.phase === 'aim'), 'next enemy', 12000);
   const state = () => tv.evaluate(() => { const g = window.__game.game; return { index: g.index, wave: g.wave, life: g.life, energy: g.energy, floating: g.motes.length, score: g.stats.score, time: g.time, left: g.enemies[0]?.attackAt - g.time }; });
   await ph.tap('#recal'); await until((s) => s.mode === 'corner0', 'recalibrate'); const paused = await state();
   await point(0.1, 0.12); await nap(2500); await shot('s-recal'); await fire(); await until((s) => s.mode === 'corner1', 'corner1 again');
@@ -79,5 +88,6 @@ try {
   await tv.evaluate(() => { const g = window.__game.game; g.go(3); g.phase = 'fight'; g.launch(0); g.boss.hp = 7; g.energy = 8; g.motes = []; });
   await fight((s) => s.mode === 'over', 'boss', 45000, 's4'); await nap(1400); await shot('s-clear'); console.log('boss beaten: ok');
   await point(0.5, 0.56); await nap(400); await fire(); await until((s) => s.mode === 'play' && s.index === 0 && s.phase === 'move', 'restart'); console.log('play again: ok');
+  const far = await tv.evaluate(() => window.far); assert.ok(far < 0.26, `a hand left its place: ${far}`); console.log(`hands stayed in place, farthest ${far.toFixed(2)} m: ok`);
   assert.deepEqual(errors, []); console.log('STAGE OK');
 } catch (e) { console.error(e, errors); process.exitCode = 1; } finally { await browser?.close(); srv.kill(); }

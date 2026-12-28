@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Stage, RULES, place } from '../public/stage.js';
+import { Stage, RULES, POWERS, place } from '../public/stage.js';
 import script from '../public/stage1.js';
 
 const A = 16 / 9, seeded = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -112,6 +112,37 @@ test('the boss only bleeds through the open core', () => {
   g.update(10);
   const hp = g.boss.hp, s = g.toScreen([g.position(g.boss)[0], 2.5, g.position(g.boss)[2]]);
   assert.equal(g.shoot(s.x, s.y).result, 'clink'); assert.equal(g.boss.hp, hp);
+});
+
+const facing = (g, n) => { const e = g.enemies[n]; e.phase = 'aim'; e.t0 = g.time; e.until = g.time + 5000; e.warnAt = g.time; e.attackAt = g.time + 5000; return e; };
+const run = (g, ms) => { for (let t = 0; t < ms; t += 8) g.update(8, null); };
+
+test('fire takes a moment, then burns everyone near the impact, even behind cover', () => {
+  const g = new Stage(script, A); jump(g, 1, 0);
+  const [a, b] = g.enemies; facing(g, 0); facing(g, 1); b.at = place(g.stop, [-2.4, 15.4, 3.2]); b.phase = 'hide'; b.from = b.at;
+  const s = g.toScreen(g.aimPoint(a)); assert.equal(g.shoot(s.x, s.y, g.time, 'fire').result, 'thrown');
+  assert.equal(g.energy, RULES.energy - POWERS.fire.cost); assert.equal(g.stats.kills, 0);
+  run(g, 900); assert.equal(g.stats.kills, 2); assert.equal(g.motes.reduce((n, m) => n + m.amount, 0), POWERS.fire.cost + 2);
+});
+
+test('ice stops the attack clock and the next hit counts double', () => {
+  const g = new Stage(script, A); jump(g, 1, 2);
+  const e = facing(g, 0), left = e.attackAt - g.time, s = g.toScreen(g.aimPoint(e));
+  assert.equal(e.type, 'heavy'); assert.equal(g.shoot(s.x, s.y, g.time, 'ice').result, 'hit');
+  run(g, 2000); assert.ok(Math.abs(e.attackAt - g.time - left) < 1e-6);
+  const hp = e.hp; g.shoot(s.x, s.y, g.time); assert.equal(e.hp, hp - 4); assert.equal(e.frozen, 0);
+});
+
+test('every power gives its energy back wherever it lands', () => {
+  for (const power of Object.keys(POWERS)) for (const [x, y] of [[0.5, 0.1], [0.05, 0.5], [0.5, 0.5], [0.95, 0.95]]) {
+    const g = new Stage(script, A); g.shoot(x, y, g.time, power); run(g, 1000);
+    assert.equal(g.energy + g.motes.reduce((n, m) => n + m.amount, 0), RULES.energy, `${power} ${x} ${y}`);
+  }
+});
+
+test('strong powers need two energies', () => {
+  const g = new Stage(script, A); g.energy = 1;
+  assert.equal(g.shoot(0.5, 0.3, g.time, 'fire').result, 'empty'); assert.equal(g.shoot(0.5, 0.3, g.time, 'ice').result, 'empty'); assert.equal(g.shoot(0.5, 0.3).result, 'miss');
 });
 
 test('standing still loses, continuing keeps the place', () => {
