@@ -3,7 +3,8 @@ import { GLTFLoader } from './jsm/loaders/GLTFLoader.js';
 import * as art from './hero-art.js';
 
 const V = (...v) => new THREE.Vector3(...v), RAD = Math.PI / 180;
-export const ACCENT = { value: new THREE.Color(0x2f9bff) };
+export const OUTFIT = { ray: new THREE.Color(0x2f9bff), fire: new THREE.Color(0xffc814), ice: new THREE.Color(0xd2eaff) };
+export const ACCENT = { value: OUTFIT.ray.clone() };
 export const NEON_ONLY = { value: 0 };
 export const CLOCK = { value: 0 }, BLINK = { value: 0 }, GAZE = { value: new THREE.Vector2() };
 const LOOKS = {
@@ -46,7 +47,8 @@ function cel(look, extra = {}) {
         float edge = 1.0 - abs(dot(V, N)), side = smoothstep(0.02, 0.5, dot(W, normalize(vec3(0.75, 0.2, -0.72)))), other = smoothstep(0.05, 0.55, dot(W, normalize(vec3(-0.85, 0.05, -0.55))));
         outgoingLight += ${extra.tinted ? 'accent' : 'RIM'} * smoothstep(0.56, 0.68, edge + (streak - 0.5) * 0.12) * side * open * ${(extra.rim ?? 0.85).toFixed(2)}; outgoingLight += vec3(0.16, 0.42, 1.0) * smoothstep(0.60, 0.72, edge) * other * open * ${((extra.rim ?? 0.85) * 0.55).toFixed(2)};
         outgoingLight = mix(outgoingLight, accent * (1.15 + 0.35 * cut) * (0.72 + 0.28 * open) + 0.04, glow); outgoingLight = mix(outgoingLight, accent * glow, neonOnly);
-        #include <opaque_fragment>`);
+        #include <opaque_fragment>
+        gl_FragColor.a += glow;`);
   };
   m.customProgramCacheKey = () => `${look}${extra.key ?? ''}${extra.sun ?? ''}`;
   return m;
@@ -178,7 +180,7 @@ export class Ink {
   constructor(gl) {
     this.gl = gl; const depth = new THREE.DepthTexture(1, 1), half = { type: THREE.HalfFloatType }; this.scene = new THREE.WebGLRenderTarget(1, 1, { samples: 4, ...half }); this.normals = new THREE.WebGLRenderTarget(1, 1, { depthTexture: depth }); this.soft = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, half));
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.flat = new THREE.MeshNormalMaterial(); const vertexShader = 'varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-    this.blur = new THREE.ShaderMaterial({ depthTest: false, uniforms: { a: { value: null }, step: { value: new THREE.Vector2() }, first: { value: 1 } }, vertexShader, fragmentShader: `varying vec2 u; uniform sampler2D a; uniform vec2 step; uniform float first; vec3 pick(vec2 p) { vec3 c = min(texture2D(a, p).rgb, vec3(2.5)); if (first < 0.5) return c; float m = max(c.r, max(c.g, c.b)), l = min(c.r, min(c.g, c.b)); return c * smoothstep(0.78, 1.15, m) * smoothstep(0.25, 0.7, (m - l) / max(m, 0.01)); }
+    this.blur = new THREE.ShaderMaterial({ depthTest: false, uniforms: { a: { value: null }, step: { value: new THREE.Vector2() }, first: { value: 1 } }, vertexShader, fragmentShader: `varying vec2 u; uniform sampler2D a; uniform vec2 step; uniform float first; vec3 pick(vec2 p) { vec4 s = texture2D(a, p); vec3 c = min(s.rgb, vec3(2.5)); if (first < 0.5) return c; float m = max(c.r, max(c.g, c.b)), l = min(c.r, min(c.g, c.b)); return c * max(smoothstep(0.78, 1.15, m) * smoothstep(0.25, 0.7, (m - l) / max(m, 0.01)), smoothstep(1.2, 1.7, s.a)); }
       void main() { vec3 c = vec3(0.0); float n = 0.0; for (int i = -9; i < 10; i++) { float w = exp(-float(i * i) / 32.0); c += pick(u + step * float(i)) * w; n += w; } gl_FragColor = vec4(c / n, 1.0); }` });
     this.mat = new THREE.ShaderMaterial({ depthTest: false, uniforms: { a: { value: this.scene.texture }, b: { value: this.soft[0].texture }, n: { value: this.normals.texture }, d: { value: depth }, px: { value: new THREE.Vector2() }, near: { value: 0.1 }, far: { value: 20 }, w: { value: 1 }, clock: CLOCK }, vertexShader,
       fragmentShader: `varying vec2 u; uniform sampler2D a, b, n, d; uniform vec2 px; uniform float near, far, w, clock; float z(vec2 p) { float k = texture2D(d, p).r; return near * far / (far - k * (far - near)); } float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }

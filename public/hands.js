@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './jsm/loaders/GLTFLoader.js';
-import { ACCENT, Glow, handSkin, sleeveSkin } from './hero.js';
+import { ACCENT, Glow, OUTFIT, handSkin, sleeveSkin } from './hero.js';
 
 const RAD = Math.PI / 180;
 const FINGERS = ['thumb', 'index-finger', 'middle-finger', 'ring-finger', 'pinky-finger'];
@@ -122,7 +122,7 @@ class Hand {
       const mesh = new THREE.SkinnedMesh(geometry, material); mesh.frustumCulled = false; mesh.layers.enable(NEON); this.root.add(mesh); mesh.bind(skeleton, new THREE.Matrix4());
       mesh.castShadow = mesh.receiveShadow = material.type === 'MeshLambertMaterial';
     }
-    this.neon = { value: new THREE.Color(COLORS.ray) };
+    this.neon = { value: OUTFIT.ray.clone() };
     for (const { look, geo } of sleeve) {
       const cloth = new THREE.Mesh(geo, sleeveSkin(look, SUN, this.neon)); cloth.castShadow = cloth.receiveShadow = true;
       for (const mesh of [cloth, new THREE.Mesh(geo, ink(0.0016))]) { mesh.frustumCulled = false; mesh.position.z = 0.012; mesh.layers.enable(NEON); this.fore.add(mesh); }
@@ -157,7 +157,7 @@ export class Hands {
     const sun = new THREE.DirectionalLight(0xfff4e2, SUN); sun.position.set(-0.35, 0.62, 0.22); sun.target.position.set(0, -0.12, -0.42); this.scene.add(sun, sun.target);
     sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.0012;
     Object.assign(sun.shadow.camera, { left: -0.36, right: 0.36, top: 0.3, bottom: -0.3, near: 0.2, far: 1.7 });
-    this.twist = 0; this.lower = 0; this.energy = 1; this.x = 0; this.y = 0; this.pull = 0; this.seal = 0; this.tint = new THREE.Color(COLORS.ray);
+    this.twist = 0; this.lower = 0; this.energy = 1; this.x = 0; this.y = 0; this.pull = 0; this.seal = 0; this.tint = new THREE.Color(COLORS.ray); this.wear = OUTFIT.ray.clone();
     const c = document.createElement('canvas'); c.width = c.height = 128;
     const g = c.getContext('2d'), grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
     for (const [k, a] of [[0, 1], [0.18, 0.75], [0.45, 0.22], [1, 0]]) grad.addColorStop(k, `rgba(255,255,255,${a})`);
@@ -189,7 +189,7 @@ export class Hands {
     this.lower += ((down ? 1 : 0) - this.lower) * near(down ? 60 : 110);
     this.energy += ((down ? 0 : energy) - this.energy) * near(90);
     this.pull += ((incoming ? 1 : 0) - this.pull) * near(incoming ? 45 : 90);
-    this.tint.lerp(new THREE.Color(COLORS[power]), near(60));
+    this.tint.lerp(new THREE.Color(COLORS[power]), near(60)); this.wear.lerp(OUTFIT[power], near(90));
     const wide = Math.min(1.15, this.camera.aspect / (16 / 9)), walk = moving ? 1 : 0;
     const bobX = Math.sin(t * 5.4) * 0.006 * walk, bobY = Math.abs(Math.cos(t * 5.4)) * 0.008 * walk + Math.sin(t * 1.7) * 0.0025;
     const set = POSES[power], caught = Math.max(0, 1 - (now - gain) / 260);
@@ -229,11 +229,11 @@ export class Hands {
       h.halo.position.copy(p); h.core.position.copy(p); h.light.position.copy(p); h.halo.material.color.copy(this.tint); h.light.color.copy(this.tint).lerp(new THREE.Color(0xffffff), 0.45);
       h.halo.scale.setScalar(size * 1.6 * pulse * e + 1e-4); h.core.scale.setScalar(size * 0.5 * pulse * e + 1e-4); h.light.intensity = (1 - 0.8 * this.seal) * (0.02 + size * 0.22) * e * pulse;
     };
-    const front = this.right.palm(0.045); ACCENT.value.copy(this.tint).multiplyScalar(0.35 + 0.65 * this.energy);
+    const front = this.right.palm(0.045); ACCENT.value.copy(this.wear).multiplyScalar(0.35 + 0.65 * this.energy);
     lit(this.right, front, 0.05 + kick * 0.085 + (charged ? 0.05 + 0.015 * Math.sin(t * 16) : 0)); lit(this.left, this.left.palm(0.05), 0.03 + 0.05 * this.energy + 0.05 * caught);
     for (const h of [this.right, this.left]) {
       const flash = h === this.left ? Math.max(0, 1 - (now - gain) / 220) : Math.max(0, 1 - age / 160);
-      h.neon.value.copy(this.tint).multiplyScalar(0.18 + 0.82 * this.energy).addScalar(-0.03).multiplyScalar(1 + clamp(flash, 0, 1) * 0.9);
+      h.neon.value.copy(this.wear).multiplyScalar(0.18 + 0.82 * this.energy).addScalar(-0.03).multiplyScalar(1 + clamp(flash, 0, 1) * 0.9);
     }
   }
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Hero, Ink, CLOCK, BLINK, GAZE } from './hero.js';
+import { Hero, Ink, ACCENT, CLOCK, BLINK, GAZE, OUTFIT } from './hero.js';
 
 const V = (...v) => new THREE.Vector3(...v), canvas = document.getElementById('c'), gl = new THREE.WebGLRenderer({ canvas, antialias: true }), ink = new Ink(gl), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(24, 1, 0.05, 20);
 gl.shadowMap.enabled = true; gl.setClearColor(0x07070d);
@@ -11,6 +11,8 @@ const VIEWS = { body: [[0, 0.95, 0], 5.0, 18, -1], face: [[0.0, 1.66, 0.08], 1.3
 const want = { at: V(0, 0.98, 0), far: 4.9, yaw: 14, pitch: 3 }, now = { at: want.at.clone(), far: 4.9, yaw: 14, pitch: 3 }; let eyes = false, first = 0, last = 0;
 const look = (name) => { for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', b.dataset.view === name);  eyes = name === 'eyes'; if (!eyes) { const [at, far, yaw, pitch] = VIEWS[name]; want.at.set(...at); Object.assign(want, { far, yaw, pitch }); } };
 document.querySelector('nav').addEventListener('click', ({ target: t }) => { if (t.dataset.view) look(t.dataset.view); });
+let power = 'ray'; const wear = (name) => { power = name; for (const b of document.querySelectorAll('[data-power]')) b.setAttribute('aria-pressed', b.dataset.power === name); };
+document.querySelector('nav.power').addEventListener('click', ({ target: t }) => { if (t.dataset.power) wear(t.dataset.power); });
 canvas.addEventListener('pointerdown', (e) => canvas.setPointerCapture(e.pointerId)); canvas.addEventListener('pointermove', (e) => { if (e.buttons) { want.yaw -= e.movementX * 0.4; want.pitch = Math.max(-20, Math.min(60, want.pitch + e.movementY * 0.25)); } }); canvas.addEventListener('wheel', (e) => { want.far = Math.max(0.6, Math.min(7, want.far * (1 + e.deltaY * 0.001))); }, { passive: true });
 const fit = () => { const r = Math.min(devicePixelRatio, 2); gl.setPixelRatio(r); gl.setSize(innerWidth, innerHeight, false); ink.resize(innerWidth * r, innerHeight * r); camera.aspect = innerWidth / innerHeight; sky.material.uniforms.aspect.value = camera.aspect; camera.updateProjectionMatrix(); }; addEventListener('resize', fit); fit();
 
@@ -34,10 +36,10 @@ function pose(t) {
 }
 const WIND = V(0.5, 0, -0.4);
 function draw(ms) {
-  const t = first ? 0.35 : ms / 1000, k = first ? 1 : 0.12, dt = Math.min(0.05, Math.max(0.001, t - last)); last = t; CLOCK.value = t; pose(t);
+  const t = first ? 0.35 : ms / 1000, k = first ? 1 : 0.12, dt = Math.min(0.05, Math.max(0.001, t - last)); last = t; CLOCK.value = t; ACCENT.value.lerp(OUTFIT[power], first ? 1 : 1 - Math.exp(-dt / 0.12)); pose(t);
   for (const n of ['far', 'yaw', 'pitch']) now[n] += (want[n] - now[n]) * k; now.at.lerp(want.at, k); hero.root.rotation.y = eyes ? 0 : -now.yaw * Math.PI / 180; if (first) for (let i = 0; i < 50; i++) hero.swing(0.05, t + i * 0.05, WIND); else hero.swing(dt, t, WIND); hero.root.updateMatrixWorld(true);
   for (const m of hero.root.children) if (m.isSkinnedMesh) m.visible = !(eyes && (m.userData.group === 'head' || m.userData.group === 'hood' || m.name === 'cowl' || m.userData.group === 'cords'));
   if (eyes) { camera.fov = 58; const p = hero.bones.head.getWorldPosition(V()).add(V(0.0, 0.09, 0.10)); camera.position.copy(p); camera.lookAt(p.x, p.y - 0.62, p.z + 0.80); } else { camera.fov = camera.aspect < 0.7 ? 38 : 24; const p = now.pitch * Math.PI / 180, c = Math.cos(now.yaw * Math.PI / 180), s = Math.sin(now.yaw * Math.PI / 180), x = now.at.x * c - now.at.z * s; camera.position.set(x, Math.max(0.12, now.at.y + Math.sin(p) * now.far), Math.cos(p) * now.far); camera.lookAt(x, now.at.y, 0); }
   camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); ink.render(scene, camera);
 }
-hero.ready.then(() => { window.__hero = { look, go: (v) => document.querySelector(`[data-view=${v}]`).click(), still: () => { first = 1; now.at.copy(want.at); draw(0); draw(0); }, hero }; const loop = (ms) => { if (!first) draw(ms); requestAnimationFrame(loop); }; loop(0); });
+hero.ready.then(() => { window.__hero = { look, wear, go: (v) => document.querySelector(`[data-view=${v}]`).click(), still: () => { first = 1; now.at.copy(want.at); draw(0); draw(0); }, hero }; const loop = (ms) => { if (!first) draw(ms); requestAnimationFrame(loop); }; loop(0); });
