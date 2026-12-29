@@ -223,7 +223,7 @@ PARTS = [
     ('soles', 'bone', sole, ((-.22, -.004, -.11), (.22, .062, .2)), .004, 'feet'),
     ('toecaps', 'black', toecap, ((-.22, .03, .05), (.22, .13, .19)), .004, 'feet'),
     ('laces', 'accent', laces, ((-.19, .09, -.03), (.19, .27, .11)), .003, 'feet'),
-    ('stripes', 'accent', union(limb(sleeve, SH, EL, .44, .012), limb(sleeve, SH, EL, .60, .004), limb(sleeve, EL, WR, .52, .005)), ((-.55, 1.0, -.13), (.55, 1.5, .12)), .0045, 'arms'),
+    ('stripes', 'accent', union(limb(sleeve, SH, EL, .44, .012), limb(sleeve, SH, EL, .60, .004), limb(sleeve, EL, WR, .50, .004), limb(sleeve, EL, WR, .63, .010)), ((-.55, 1.0, -.13), (.55, 1.5, .12)), .0045, 'arms'),
     ('harness', 'strap', union(lambda P: np.maximum(band(coat, 0, fold_plane, 1.045, .0145, .006)(P), np.abs(P[:, 0]) - .19), lambda P: np.maximum(band(coat, 0, (0, 1, 0), 1.175, .0125, .0055)(P), np.abs(P[:, 0]) - .23)), ((-.25, .94, -.2), (.25, 1.56, .18)), .0045, 'torso'),
     ('thighs', 'strap', union(limb(leg, HIP, KN, .47, .013, .006, -1), limb(leg, HIP, KN, .60, .009, .006, -1), limb(leg, KN, AN, .30, .010, .006, 1), limb(leg, KN, AN, .42, .010, .006, 1)), ((-.26, .3, -.15), (.26, .8, .15)), .0045, 'legs'),
     ('bootstraps', 'strap', union(band(boot, 0, (0, 1, 0), .232, .010, .006), band(boot, 0, (0, 1, 0), .118, .010, .006)), ((-.22, .09, -.12), (.22, .26, .13)), .004, 'feet'),
@@ -293,6 +293,14 @@ def weights(P, group):
     if o.shape[1] < 4: pad = 4 - o.shape[1]; J = np.pad(J, ((0, 0), (0, pad))); V = np.pad(V, ((0, 0), (0, pad)))
     return J.astype(np.uint8), (V / V.sum(1, keepdims=True)).astype(np.float32)
 
+def arm(made, tones):
+    side = A(-1, 1, 1); wrist, elbow, top = WR * side, EL * side, SH * side; z = unit(elbow - wrist); x = unit(np.cross(A(-.79, .6, .12), z)); M = np.stack([x, np.cross(z, x), z], 1); out = []
+    for name, look, P, N, F, *_ in made:
+        if name not in ('coat', 'cuffs', 'stripes'): continue
+        near = (P[:, 0] < 0) & (np.minimum(cone(P, wrist, elbow, 0, 0), cone(P, elbow, top, 0, 0)) < .092) & (along(P, elbow, top) < .72); F = F[near[F].all(1)]; use = np.unique(F); at = np.zeros(len(P), int); at[use] = np.arange(len(use))
+        out.append((name, look, (((P[use] - wrist) @ M) / 1.08).astype(np.float32), (N[use] @ M).astype(np.float32), at[F], P[use], tones[name][use]))
+    return out
+
 if __name__ == '__main__':
     from concurrent.futures import ThreadPoolExecutor
     coarse = float(sys.argv[1]) if len(sys.argv) > 1 else 1.0
@@ -324,4 +332,10 @@ if __name__ == '__main__':
         meshes.append({'name': name, 'primitives': [{'attributes': at, 'indices': put(F.astype(np.uint32).reshape(-1), 5125, 'SCALAR')}]}); nodes.append({'name': name, 'mesh': len(meshes) - 1, 'extras': {'look': look, 'group': spec[name][5]}}); print(f'{name:11}{len(P):7}{len(F):8}')
     doc = {'asset': {'version': '2.0', 'generator': 'tools/hero.py'}, 'scene': 0, 'scenes': [{'nodes': list(range(len(nodes))), 'extras': {'bones': [[n, p, [round(float(v), 5) for v in at]] for n, p, at in BONES], 'chains': {c: [up, [list(map(float, q)) for q in pts]] for c, (up, pts) in CHAINS.items()}}}], 'nodes': nodes, 'meshes': meshes, 'buffers': [{'byteLength': len(raw)}], 'bufferViews': views, 'accessors': acc}
     text = json.dumps(doc).encode(); text += b' ' * (-len(text) % 4); open('public/models/hero.glb', 'wb').write(struct.pack('<4sII', b'glTF', 2, 28 + len(text) + len(raw)) + struct.pack('<I4s', len(text), b'JSON') + text + struct.pack('<I4s', len(raw), b'BIN\0') + raw)
+    raw, views, acc, meshes, nodes = b'', [], [], [], []
+    for name, look, P, N, F, R, T in arm(made, tones):
+        at = {'POSITION': put(P, 5126, 'VEC3', min=P.min(0).tolist(), max=P.max(0).tolist()), 'NORMAL': put(N, 5126, 'VEC3'), '_REST': put(R, 5126, 'VEC3'), '_TONE': put(T, 5126, 'VEC2')}; print('sleeve', name, len(F), P.min(0).round(3), P.max(0).round(3))
+        meshes.append({'name': name, 'primitives': [{'attributes': at, 'indices': put(F.astype(np.uint32).reshape(-1), 5125, 'SCALAR')}]}); nodes.append({'name': name, 'mesh': len(meshes) - 1, 'extras': {'look': look}})
+    doc = {'asset': doc['asset'], 'scene': 0, 'scenes': [{'nodes': list(range(len(nodes)))}], 'nodes': nodes, 'meshes': meshes, 'buffers': [{'byteLength': len(raw)}], 'bufferViews': views, 'accessors': acc}
+    text = json.dumps(doc).encode(); text += b' ' * (-len(text) % 4); open('public/models/sleeve.glb', 'wb').write(struct.pack('<4sII', b'glTF', 2, 28 + len(text) + len(raw)) + struct.pack('<I4s', len(text), b'JSON') + text + struct.pack('<I4s', len(raw), b'BIN\0') + raw)
     print(total, 'triangles', round(len(raw) / 1e6, 1), 'MB', round(time.time() - t, 1), 's')

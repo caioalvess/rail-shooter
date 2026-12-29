@@ -104,6 +104,6 @@ export class View {
       root.userData.body.rotation.x = -k * k * 1.5;
     }
     this.gl.clear(); this.gl.render(this.scene, this.camera);
-    if (hands) { this.hands.update({ ...hands, moving: stage.phase === 'move', energy: stage.energy / RULES.energy }); this.gl.clearDepth(); this.gl.render(this.hands.scene, this.hands.camera); }
+    if (hands) { this.hands.update({ ...hands, moving: stage.phase === 'move', energy: stage.energy / RULES.energy }); this.gl.clearDepth(); this.hands.draw(this.gl); }
   }
 }

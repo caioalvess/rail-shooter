@@ -16,7 +16,7 @@ const LOCAL_ONLY = process.argv.includes('--local');
 let KEY = crypto.randomBytes(6).toString('hex');
 const FILES = { '/': 'screen.html', '/play': 'phone.html', '/screen.js': 'screen.js', '/phone.js': 'phone.js', '/aim.js': 'aim.js',
   '/stage.js': 'stage.js', '/stage1.js': 'stage1.js', '/practice.js': 'practice.js', '/view.js': 'view.js',
-  '/hands.js': 'hands.js', '/fx.js': 'fx.js', '/models/hand.glb': 'models/hand.glb', '/hero.js': 'hero.js', '/hero-art.js': 'hero-art.js',
+  '/hands.js': 'hands.js', '/fx.js': 'fx.js', '/models/hand.glb': 'models/hand.glb', '/models/sleeve.glb': 'models/sleeve.glb', '/hero.js': 'hero.js', '/hero-art.js': 'hero-art.js',
   ...Object.fromEntries(['loaders/GLTFLoader.js', 'utils/BufferGeometryUtils.js', 'utils/SkeletonUtils.js'].map((f) => [`/jsm/${f}`, `../node_modules/three/examples/jsm/${f}`])),
   '/three.module.js': '../node_modules/three/build/three.module.js', '/three.core.js': '../node_modules/three/build/three.core.js' };
 const PHONE = new Set(['/play', '/phone.js', '/aim.js']);

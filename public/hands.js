@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './jsm/loaders/GLTFLoader.js';
-import { ACCENT, handSkin } from './hero.js';
+import { ACCENT, Glow, handSkin, sleeveSkin } from './hero.js';
 
 const RAD = Math.PI / 180;
 const FINGERS = ['thumb', 'index-finger', 'middle-finger', 'ring-finger', 'pinky-finger'];
@@ -12,20 +12,21 @@ export const RITE = { beats: { ray: [0, 330, 610], fire: [0, 230, 365, 495, 620,
 const full = (c, f) => (Array.isArray(c) ? [...c] : f ? [c * 0.85, c * 1.05, c * 0.72, 0] : [0, c * 0.7, c * 0.9, 0]);
 const pose = (at, turn, curl, spread = 5, elbow = null) => ({ at, turn, curl: curl.map(full), spread, elbow });
 const REST = { right: [0.36, -0.5, -0.08], left: [-0.38, -0.52, -0.1] };
+const OUT = { right: [0.44, -0.4, -0.3], left: [-0.46, -0.4, -0.32] }, SIDE = { right: [0.52, -0.33, -0.36], left: [-0.5, -0.4, -0.38] };
 export const POSES = {
   ray: {
-    right: pose([0.125, -0.115, -0.46], { dir: [-0.46, 0.36, -0.8], back: [0.35, 0.86, 0.3] }, [[-6, 14, 18, 0], [6, 34, 24, 0], [2, 32, 24, 0], [6, 34, 24, 0], [10, 36, 26, 0]], 9),
-    left: pose([0.068, -0.136, -0.394], { dir: [0.9, 0.1, -0.42], back: [0.1, 0.8, 0.55] }, [[24, 24, 20, 0], [44, 52, 30, 0], [46, 54, 32, 0], [48, 56, 32, 0], [50, 58, 34, 0]], 1, [-0.3, -0.42, -0.1]),
+    right: pose([0.185, -0.14, -0.5], { dir: [-0.42, 0.72, -0.55], back: [0.86, 0.05, -0.5] }, [[-4, 16, 22, 0], [4, 30, 26, 0], [6, 32, 28, 0], [10, 36, 30, 0], [16, 40, 32, 0]], 10, SIDE.right),
+    left: pose([-0.255, -0.165, -0.52], { dir: [0.3, 0.76, -0.58], back: [-0.42, 0.52, 0.74] }, [[4, 14, 16, 0], [12, 24, 16, 0], [16, 28, 18, 0], [20, 30, 20, 0], [24, 32, 22, 0]], 6, SIDE.left),
     cast: pose([0.07, -0.125, -0.56], { dir: [-0.12, 0.34, -0.93], back: [0.22, 0.92, 0.3] }, [[-10, 4, 6, 0], [-6, 14, 12, 0], [-8, 10, 10, 0], [-6, 12, 12, 0], [-4, 16, 14, 0]], 11),
   },
   fire: {
-    right: pose([0.15, -0.21, -0.41], { dir: [-0.3, 0.94, -0.12], back: [0.6, 0.15, 0.78] }, [[22, 44, 40, 0], [2, 4, 2, 0], [2, 4, 2, 0], [80, 98, 58, 0], [80, 98, 58, 0]], 0),
-    left: pose([-0.225, -0.225, -0.45], [30, -22, 170], [22, 34, 32, 34, 40], 7),
+    right: pose([0.165, -0.145, -0.46], { dir: [-0.3, 0.94, -0.12], back: [0.6, 0.15, 0.78] }, [[22, 44, 40, 0], [2, 4, 2, 0], [2, 4, 2, 0], [80, 98, 58, 0], [80, 98, 58, 0]], 0, OUT.right),
+    left: pose([-0.235, -0.155, -0.49], [30, -22, 170], [22, 34, 32, 34, 40], 7, OUT.left),
     cast: pose([0.105, -0.185, -0.25], { dir: [-0.52, 0.8, -0.3], back: [0.68, 0.3, 0.66] }, [[22, 26, 34, 0], [44, 62, 34, 0], [26, 40, 26, 0], [14, 30, 22, 0], [6, 24, 18, 0]], 5),
   },
   ice: {
-    right: pose([0.205, -0.19, -0.46], [64, 14, 6], [14, 3, 2, 3, 5], 0),
-    left: pose([-0.165, -0.215, -0.42], { dir: [0.16, 0.98, -0.08], back: [-0.35, 0.1, 0.92] }, [[24, 46, 42, 0], [2, 3, 2, 0], [2, 3, 2, 0], [80, 98, 58, 0], [80, 98, 58, 0]], 0),
+    right: pose([0.205, -0.16, -0.49], [64, 14, 6], [14, 3, 2, 3, 5], 0, OUT.right),
+    left: pose([-0.19, -0.172, -0.47], { dir: [0.16, 0.98, -0.08], back: [-0.35, 0.1, 0.92] }, [[24, 46, 42, 0], [2, 3, 2, 0], [2, 3, 2, 0], [80, 98, 58, 0], [80, 98, 58, 0]], 0, OUT.left),
     cast: pose([0.16, -0.14, -0.55], [80, 10, 0], [-4, -4, -5, -4, -2], 11),
   },
 };
@@ -49,27 +50,7 @@ export const SEALS = { ray: ['ox', 'hare', 'monkey'], fire: ['snake', 'ram', 'mo
 const PULL = pose([-0.2, -0.165, -0.47], [58, -12, 26], [-6, 4, 2, 4, 6], 13);
 const GRAB = pose([-0.215, -0.2, -0.43], [44, -22, 60], [40, 74, 78, 80, 82], 0);
 
-const steps = new THREE.DataTexture(new Uint8Array([132, 132, 255, 255]), 4, 1, THREE.RedFormat);
-steps.minFilter = steps.magFilter = THREE.NearestFilter; steps.needsUpdate = true;
-const RIM = { value: new THREE.Color(COLORS.ray) }, SUN = 2.1;
-const SHADE = `float lum = dot(outgoingLight, vec3(0.33)) / max(dot(diffuseColor.rgb, vec3(0.33)), 0.02);
-  outgoingLight = mix(diffuseColor.rgb * SHADOW, diffuseColor.rgb, step(0.62, lum)) + rim * 0.0;
-  float edge = 1.0 - abs(dot(normalize(vViewPosition), normal));
-  outgoingLight = mix(outgoingLight, rim * 0.9 + 0.22, step(0.76, edge) * step(0.62, lum) * 0.55);`;
-function toon(color, { side = THREE.FrontSide, map = null, shadow = 'vec3(0.62, 0.56, 0.74)' } = {}) {
-  const m = new THREE.MeshToonMaterial({ color, gradientMap: steps, side, map });
-  m.onBeforeCompile = (s) => {
-    s.uniforms.rim = RIM;
-    s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform vec3 rim;\nvoid main() {').replace('#include <opaque_fragment>', `${SHADE.replace('SHADOW', shadow)}\n#include <opaque_fragment>`);
-  };
-  m.customProgramCacheKey = () => `toon${shadow}`;
-  return m;
-}
-function knit() {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 8; const g = c.getContext('2d');
-  for (let i = 0; i < 32; i++) { const s = g.createLinearGradient(i * 16, 0, i * 16 + 16, 0); s.addColorStop(0, '#0c0e14'); s.addColorStop(0.45, '#3b4356'); s.addColorStop(0.8, '#1c202b'); s.addColorStop(1, '#0c0e14'); g.fillStyle = s; g.fillRect(i * 16, 0, 16, 8); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
-}
+const SUN = 2.1, NEON = 3;
 
 export function emblem(sign, color) {
   const c = document.createElement('canvas'); c.width = c.height = 768;
@@ -109,19 +90,19 @@ function blend(a, b, k) {
 }
 const flex = (curl, add) => curl.map((c, f) => { const d = add(f); return [c[0] + d * 0.8, c[1] + d, c[2] + d * 0.6, c[3]]; });
 
-function shapes(mesh) {
-  const { attributes: a, index } = mesh.geometry;
-  return Object.fromEntries(['right', 'left'].map((side) => {
-    const geo = new THREE.BufferGeometry(), flip = (src) => { const v = src.array.slice(); if (side === 'left') for (let i = 0; i < v.length; i += 3) v[i] = -v[i]; return new THREE.BufferAttribute(v, 3); };
-    geo.setAttribute('position', flip(a.position)); geo.setAttribute('normal', flip(a.normal)); geo.setAttribute('rest', a.position);
-    geo.setAttribute('skinIndex', a._joint); geo.setAttribute('skinWeight', a._weight); geo.setAttribute('local', a._local);
-    const order = index.array.slice(); if (side === 'left') for (let i = 0; i < order.length; i += 3) [order[i], order[i + 1]] = [order[i + 1], order[i]];
-    geo.setIndex(new THREE.BufferAttribute(order, 1)); return [side, geo];
-  }));
-}
+const mirror = (source, side) => { const v = source.array.slice(); if (side === 'left') for (let i = 0; i < v.length; i += 3) v[i] = -v[i]; return new THREE.BufferAttribute(v, 3); };
+const order = (index, side) => { const v = index.array.slice(); if (side === 'left') for (let i = 0; i < v.length; i += 3) [v[i], v[i + 1]] = [v[i + 1], v[i]]; return new THREE.BufferAttribute(v, 1); };
+const sides = (make) => Object.fromEntries(['right', 'left'].map((side) => [side, make(side)]));
+const build = ({ attributes: a, index }, side, extra) => {
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', mirror(a.position, side)); geo.setAttribute('normal', mirror(a.normal, side)); geo.setIndex(order(index, side));
+  for (const [name, attribute] of Object.entries(extra)) geo.setAttribute(name, attribute);
+  return geo;
+};
+const shapes = ({ geometry: g }) => sides((side) => build(g, side, { rest: g.attributes.position, skinIndex: g.attributes._joint, skinWeight: g.attributes._weight, local: g.attributes._local }));
+const sleeves = (parts) => sides((side) => parts.map(({ geometry: g, userData }) => ({ look: userData.look, geo: build(g, side, { rest: g.attributes._rest, tone: g.attributes._tone }) })));
 
 class Hand {
-  constructor(geometry, plan, side, glow) {
+  constructor(geometry, plan, sleeve, side, glow) {
     this.side = side; this.sign = side === 'right' ? 1 : -1; this.root = new THREE.Group();
     const flip = ([x, y, z]) => new THREE.Vector3(x * this.sign, y, z), palm = new THREE.Bone(), bones = [palm]; this.root.add(palm);
     this.fingers = plan.joints.map((joints, f) => {
@@ -138,18 +119,14 @@ class Hand {
     this.root.updateMatrixWorld(true);
     const skeleton = new THREE.Skeleton(bones);
     for (const material of [handSkin(SUN), ink(0.00105)]) {
-      const mesh = new THREE.SkinnedMesh(geometry, material); mesh.frustumCulled = false; this.root.add(mesh); mesh.bind(skeleton, new THREE.Matrix4());
+      const mesh = new THREE.SkinnedMesh(geometry, material); mesh.frustumCulled = false; mesh.layers.enable(NEON); this.root.add(mesh); mesh.bind(skeleton, new THREE.Matrix4());
       mesh.castShadow = mesh.receiveShadow = material.type === 'MeshLambertMaterial';
     }
-    const tube = (r0, r1, from, to, material, { line = 0.0012, flat = 0.8, open = false } = {}) => {
-      const geo = new THREE.CylinderGeometry(r1, r0, to - from, 40, 1, open).rotateX(Math.PI / 2).translate(0, 0, (from + to) / 2).scale(1, flat, 1), mesh = new THREE.Mesh(geo, material);
-      this.fore.add(mesh); if (line) this.fore.add(new THREE.Mesh(geo, ink(line)));
-      return mesh;
-    };
-    tube(0.0292, 0.0375, 0.024, 0.2, toon(0xffffff, { map: knit() }));
-    this.bands = [0, 1, 2].map((i) => tube(0.0318 + i * 0.0014, 0.0321 + i * 0.0014, 0.044 + i * 0.023, 0.051 + i * 0.023, new THREE.MeshBasicMaterial({ color: 0xffffff }), { line: 0.0009 }));
-    tube(0.056, 0.074, 0.135, 0.5, toon(0x20242f, { side: THREE.DoubleSide }), { open: true, flat: 0.88 });
-    this.hem = tube(0.0573, 0.0585, 0.134, 0.146, new THREE.MeshBasicMaterial({ color: 0xffffff }), { open: true, flat: 0.88 });
+    this.neon = { value: new THREE.Color(COLORS.ray) };
+    for (const { look, geo } of sleeve) {
+      const cloth = new THREE.Mesh(geo, sleeveSkin(look, SUN, this.neon)); cloth.castShadow = cloth.receiveShadow = true;
+      for (const mesh of [cloth, new THREE.Mesh(geo, ink(0.0016))]) { mesh.frustumCulled = false; mesh.position.z = 0.012; mesh.layers.enable(NEON); this.fore.add(mesh); }
+    }
     this.halo = new THREE.Sprite(glow.clone()); this.core = new THREE.Sprite(glow.clone()); this.core.material.color.set(0xffffff);
     this.light = new THREE.PointLight(0x58b7ff, 0.1, 0.8, 1.6);
     this.now = goal(POSES.ray[side], side);
@@ -192,14 +169,15 @@ export class Hands {
     this.shade.renderOrder = -3; this.wheel.renderOrder = -2; this.mark.renderOrder = -1;
     this.scene.add(this.shade, this.wheel, this.mark);
     this.emblems = { ray: emblem('雷', '#59b8ff'), fire: emblem('炎', '#ff8a1f'), ice: emblem('氷', '#8df1ee') };
-    this.ready = this.load();
+    this.bloom = new Glow(); this.ready = this.load();
   }
 
   async load() {
-    const loader = new GLTFLoader();
-    const model = (await loader.loadAsync('/models/hand.glb')).scene.getObjectByName('hand'), geo = shapes(model);
-    this.right = new Hand(geo.right, model.userData, 'right', this.glow); this.left = new Hand(geo.left, model.userData, 'left', this.glow);
+    const loader = new GLTFLoader(), [hand, arm] = await Promise.all(['hand', 'sleeve'].map((f) => loader.loadAsync(`/models/${f}.glb`)));
+    const model = hand.scene.getObjectByName('hand'), geo = shapes(model), sleeve = sleeves(arm.scene.children);
+    this.right = new Hand(geo.right, model.userData, sleeve.right, 'right', this.glow); this.left = new Hand(geo.left, model.userData, sleeve.left, 'left', this.glow);
     for (const h of [this.right, this.left]) this.scene.add(h.root, h.halo, h.core, h.light);
+    this.scene.traverse((o) => o.isLight && o.layers.enable(NEON));
   }
 
   update({ x, y, twist, down, energy, moving, cast, castPower = 'ray', gain, power = 'ray', since: switched = 1e9, long = false, charged = false, incoming, now, dt }) {
@@ -235,7 +213,7 @@ export class Hands {
     if (kick > 0) { const c = goal(POSES[castPower].cast, 'right'); c.at.x = c.at.x * wide + this.x * 0.1; c.at.y += this.y * 0.07; c.q.premultiply(turnOf([this.y * 26, -this.x * 34, 0])); blend(shown, c, kick); }
 
     const l = goal(set.left, 'left');
-    const grip = power === 'ray'; l.at.x = l.at.x * wide + this.x * (grip ? 0.1 : 0.03) - bobX * (grip ? -1 : 1); l.at.y += this.y * (grip ? 0.07 : 0.025) + bobY * (grip ? 1 : 0.8);
+    l.at.x = l.at.x * wide + this.x * 0.03 - bobX; l.at.y += this.y * 0.025 + bobY * 0.8;
     l.curl = flex(l.curl, (i) => Math.sin(t * 2.3 + i * 0.9) * 3);
     if (this.pull > 0.01) { const p = goal(PULL, 'left'); p.at.x *= wide; if (incoming) { p.at.x += (clamp(incoming.x, 0, 1) - 0.5) * 0.05; p.at.y += (0.5 - clamp(incoming.y, 0, 1)) * 0.05; } p.curl = flex(p.curl, (i) => Math.sin(t * 26 + i * 1.8) * 4); blend(l, p, this.pull); }
     if (caught > 0) blend(l, goal(GRAB, 'left'), Math.sin(Math.PI * caught) * 0.9);
@@ -253,16 +231,15 @@ export class Hands {
     };
     const front = this.right.palm(0.045); ACCENT.value.copy(this.tint).multiplyScalar(0.35 + 0.65 * this.energy);
     lit(this.right, front, 0.05 + kick * 0.085 + (charged ? 0.05 + 0.015 * Math.sin(t * 16) : 0)); lit(this.left, this.left.palm(0.05), 0.03 + 0.05 * this.energy + 0.05 * caught);
-    for (const h of [this.right, this.left]) h.hem.material.color.copy(this.tint).multiplyScalar(0.3 + 0.45 * this.energy);
-    for (const h of [this.right, this.left]) h.bands.forEach((b, i) => {
-      const wave = h === this.left ? Math.max(0, 1 - Math.abs((now - gain) / 90 - i)) : Math.max(0, 1 - Math.abs(2 - i - age / 45));
-      b.material.color.copy(this.tint).multiplyScalar(this.energy * 3 > i ? 0.75 : 0.12).lerp(new THREE.Color(0xffffff), wave * 0.9);
-    });
+    for (const h of [this.right, this.left]) {
+      const flash = h === this.left ? Math.max(0, 1 - (now - gain) / 220) : Math.max(0, 1 - age / 160);
+      h.neon.value.copy(this.tint).multiplyScalar(0.18 + 0.82 * this.energy).addScalar(-0.03).multiplyScalar(1 + clamp(flash, 0, 1) * 0.9);
+    }
   }
 
   ritual(power, age, seal, t) {
     const { wheel, mark } = this.emblems[power], burst = clamp((age - RITE.hold) / (RITE.end - RITE.hold), 0, 1), on = age < RITE.end;
-    this.shade.visible = this.wheel.visible = this.mark.visible = on; RIM.value.copy(this.tint);
+    this.shade.visible = this.wheel.visible = this.mark.visible = on;
     if (!on) return;
     this.shade.material.opacity = 0.58 * seal;
     this.wheel.material.map = wheel; this.mark.material.map = mark;
@@ -271,13 +248,15 @@ export class Hands {
     this.mark.scale.setScalar(0.4 * (1.7 - 0.7 * grow) * (1 + burst * 0.7)); this.mark.position.y = 0.26; this.mark.material.opacity = fade;
   }
 
+  draw(gl) { gl.render(this.scene, this.camera); if (this.right) this.bloom.render(gl, this.scene, this.camera, NEON); }
+
   warm(gl) {
     const maps = Object.values(this.emblems).flatMap((e) => [e.wheel, e.mark]);
     for (const m of maps) gl.initTexture(m);
     this.wheel.material.map = this.emblems.ray.wheel; this.mark.material.map = this.emblems.ray.mark;
     const flats = [this.shade, this.wheel, this.mark], target = new THREE.WebGLRenderTarget(64, 64);
     for (const o of flats) o.visible = true;
-    gl.setRenderTarget(target); gl.render(this.scene, this.camera); gl.setRenderTarget(null); gl.render(this.scene, this.camera); target.dispose();
+    gl.setRenderTarget(target); gl.render(this.scene, this.camera); gl.setRenderTarget(null); this.draw(gl); target.dispose();
   }
 
   screen(v) { const p = v.clone().project(this.camera); return { x: (p.x + 1) / 2, y: (1 - p.y) / 2 }; }

@@ -4,6 +4,7 @@ import * as art from './hero-art.js';
 
 const V = (...v) => new THREE.Vector3(...v), RAD = Math.PI / 180;
 export const ACCENT = { value: new THREE.Color(0x2f9bff) };
+export const NEON_ONLY = { value: 0 };
 export const CLOCK = { value: 0 }, BLINK = { value: 0 }, GAZE = { value: new THREE.Vector2() };
 const LOOKS = {
   black: ['#5d6680', '#232731', '#101219', '#05060a'], hood: ['#5d6680', '#1f232d', '#0e1017', '#04050a'], rib: ['#6a7490', '#2b303d', '#14171f', '#07080c'], grey: ['#8c95a8', '#4a505e', '#232733', '#0c0e14'], cargo: ['#6b7385', '#2c313b', '#14171e', '#07080c'], leather: ['#7c86a0', '#20222e', '#0d0e16', '#030306'], strap: ['#8b95ac', '#3a4150', '#1a1e28', '#090b10'],
@@ -23,9 +24,9 @@ const LIMB = `const vec3 SH = vec3(0.185, 1.478, -0.012), EL = vec3(0.362, 1.248
 function cel(look, extra = {}) {
   const m = new THREE.MeshLambertMaterial({ color: 0xffffff, side: extra.side ?? THREE.FrontSide }), c = LOOKS[look].map((v) => new THREE.Color(v));
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { cHi: { value: c[0] }, cLit: { value: c[1] }, cShade: { value: c[2] }, cDeep: { value: c[3] }, accent: ACCENT, clock: CLOCK, ...extra.uniforms });
+    Object.assign(s.uniforms, { cHi: { value: c[0] }, cLit: { value: c[1] }, cShade: { value: c[2] }, cDeep: { value: c[3] }, accent: ACCENT, clock: CLOCK, neonOnly: NEON_ONLY, ...extra.uniforms });
     s.vertexShader = s.vertexShader.replace('void main() {', `attribute vec3 rest; attribute vec2 tone;\nvarying vec3 vRest; varying vec2 vTone;\n${extra.vertex ?? ''}\nvoid main() {\nvRest = rest; vTone = tone;\n${extra.pass ?? ''}`);
-    s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform vec3 cHi, cLit, cShade, cDeep, accent; uniform float clock; const vec3 RIM = vec3(0.50, 0.64, 0.86);\nvarying vec3 vRest; varying vec2 vTone;\n${extra.fragment ?? ''}\n${GLSL}\nfloat relief(vec3 p) { ${extra.relief ?? 'return 0.0;'} }\nvoid main() {`)
+    s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform vec3 cHi, cLit, cShade, cDeep, accent; uniform float clock, neonOnly; const vec3 RIM = vec3(0.50, 0.64, 0.86);\nvarying vec3 vRest; varying vec2 vTone;\n${extra.fragment ?? ''}\n${GLSL}\nfloat relief(vec3 p) { ${extra.relief ?? 'return 0.0;'} }\nvoid main() {`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { vec3 at = -vViewPosition, dx = dFdx(at), dy = dFdy(at); float bump = relief(vRest); vec3 r1 = cross(dy, normal), r2 = cross(normal, dx); float det = dot(dx, r1); vec3 slope = sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2); normal = normalize(abs(det) * normal - slope); }`)
       .replace('#include <opaque_fragment>', `
@@ -44,7 +45,7 @@ function cel(look, extra = {}) {
         if (shiny > 0.0) { float s1 = smoothstep(0.93, 0.945, dot(R, normalize(vec3(-0.5, 0.75, 0.62)))), s2 = smoothstep(0.55, 0.62, R.y) * (1.0 - smoothstep(0.7, 0.8, R.y)); outgoingLight += (hi * s1 * 1.1 + hi * s2 * 0.10) * shiny * open; }
         float edge = 1.0 - abs(dot(V, N)), side = smoothstep(0.02, 0.5, dot(W, normalize(vec3(0.75, 0.2, -0.72)))), other = smoothstep(0.05, 0.55, dot(W, normalize(vec3(-0.85, 0.05, -0.55))));
         outgoingLight += ${extra.tinted ? 'accent' : 'RIM'} * smoothstep(0.56, 0.68, edge + (streak - 0.5) * 0.12) * side * open * ${(extra.rim ?? 0.85).toFixed(2)}; outgoingLight += vec3(0.16, 0.42, 1.0) * smoothstep(0.60, 0.72, edge) * other * open * ${((extra.rim ?? 0.85) * 0.55).toFixed(2)};
-        outgoingLight = mix(outgoingLight, accent * (1.15 + 0.35 * cut) * (0.72 + 0.28 * open) + 0.04, glow);
+        outgoingLight = mix(outgoingLight, accent * (1.15 + 0.35 * cut) * (0.72 + 0.28 * open) + 0.04, glow); outgoingLight = mix(outgoingLight, accent * glow, neonOnly);
         #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => `${look}${extra.key ?? ''}${extra.sun ?? ''}`;
@@ -68,7 +69,12 @@ const SKIN = {
 const STITCH = (d, along, w = '0.0011') => `{ float seam = thread(${d}, 0.0009), dash = thread(${d} - 0.0052, ${w}) * step(0.38, fract((${along}) * 118.0)) + thread(${d} + 0.0052, ${w}) * step(0.38, fract((${along}) * 118.0)); lit *= 1.0 - 0.72 * seam; shade *= 1.0 - 0.7 * seam; hi *= 1.0 - 0.7 * seam; lit = mix(lit, vec3(0.17, 0.20, 0.27), dash * 0.8); shade = mix(shade, vec3(0.05, 0.06, 0.09), dash * 0.8); }`;
 const WEAVE = `worn = 0.45; { vec2 t = vec2(brush.x + brush.y, brush.x - brush.y) * 720.0; float far = 1.0 - smoothstep(0.35, 1.0, fwidth(t.x)); float tw = (step(0.5, fract(t.x)) - 0.5) * 0.18 * far; lit *= 1.0 + tw + (blot - 0.5) * 0.35; shade *= 1.0 + tw * 0.7 + (blot - 0.5) * 0.3; }`;
 
+const SLEEVE = {
+  black: { rough: 0.10, relief: CLOTH, side: THREE.DoubleSide, fragment: LIMB, paint: `${WEAVE} { vec2 fore = wrap(vec3(abs(vRest.x), vRest.yz), EL, WR); ${STITCH('(fore.x - 0.27) * 0.42', 'fore.y * 0.26')} }` },
+  accent: { paint: 'glow = 0.9;' },
+};
 export const handSkin = (sun) => cel('skin', { ...SKIN, sun, tinted: true });
+export const sleeveSkin = (look, sun, accent) => cel(look, { ...SLEEVE[look], key: 'sleeve', sun, uniforms: { accent } });
 
 export class Hero {
   constructor() { this.root = new THREE.Group(); this.bones = {}; this.solid = []; this.ready = this.load(); }
@@ -146,6 +152,26 @@ export class Hero {
     }
   }
   point(side, dir, up) { const h = this.hands[side]; this.world(`hand${side}`, frame(dir, up).multiply(h.base.clone().invert())); const back = this.bones[`fore${side}`].getWorldPosition(V()).sub(this.bones[`hand${side}`].getWorldPosition(V())).normalize().applyQuaternion(h.root.getWorldQuaternion(new THREE.Quaternion()).invert()); h.fore.quaternion.setFromUnitVectors(V(0, 0, 1), back); }
+}
+
+export class Glow {
+  constructor() {
+    const half = { type: THREE.HalfFloatType, depthBuffer: false }, vertexShader = 'varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', flat = { depthTest: false, depthWrite: false, vertexShader };
+    this.size = new THREE.Vector2(); this.clear = new THREE.Color(); this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.source = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }); this.soft = [0, 1, 2, 3].map(() => new THREE.WebGLRenderTarget(1, 1, half));
+    this.blur = new THREE.ShaderMaterial({ ...flat, uniforms: { a: { value: null }, step: { value: new THREE.Vector2() } }, fragmentShader: 'varying vec2 u; uniform sampler2D a; uniform vec2 step; void main() { vec3 c = vec3(0.0); float n = 0.0; for (int i = -7; i < 8; i++) { float w = exp(-float(i * i) / 18.0); c += texture2D(a, u + step * float(i)).rgb * w; n += w; } gl_FragColor = vec4(c / n, 1.0); }' });
+    this.add = new THREE.ShaderMaterial({ ...flat, transparent: true, blending: THREE.AdditiveBlending, uniforms: { lamp: { value: this.source.texture }, near: { value: this.soft[0].texture }, wide: { value: this.soft[2].texture } }, fragmentShader: 'varying vec2 u; uniform sampler2D lamp, near, wide; void main() { vec3 own = texture2D(lamp, u).rgb, c = texture2D(near, u).rgb * 0.12 + texture2D(wide, u).rgb * 0.62; gl_FragColor = vec4(min(c, vec3(1.0)), 1.0);\n#include <colorspace_fragment>\ngl_FragColor.rgb *= 0.8 * (1.0 - 0.85 * clamp(max(own.r, max(own.g, own.b)), 0.0, 1.0)); }' });
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.add); this.quad.frustumCulled = false; this.page = new THREE.Scene(); this.page.add(this.quad);
+  }
+  pass(gl, material, target) { this.quad.material = material; gl.setRenderTarget(target); gl.render(this.page, this.cam); }
+  render(gl, scene, camera, layer) {
+    const { size, soft, blur } = this; gl.getDrawingBufferSize(size); const w = Math.ceil(size.x / 4), h = Math.ceil(size.y / 4);
+    if (this.source.width !== w || this.source.height !== h) { this.source.setSize(w, h); soft.forEach((t, i) => t.setSize(i < 2 ? w : Math.ceil(w / 2), i < 2 ? h : Math.ceil(h / 2))); }
+    const shadows = gl.shadowMap.autoUpdate, mask = camera.layers.mask, alpha = gl.getClearAlpha(); gl.getClearColor(this.clear);
+    gl.shadowMap.autoUpdate = false; camera.layers.set(layer); NEON_ONLY.value = 1; gl.setClearColor(0x000000, 1); gl.setRenderTarget(this.source); gl.clear(); gl.render(scene, camera);
+    NEON_ONLY.value = 0; camera.layers.mask = mask; gl.shadowMap.autoUpdate = shadows; gl.setClearColor(this.clear, alpha);
+    for (const [from, side, to, k] of [[this.source, soft[1], soft[0], 1], [soft[0], soft[3], soft[2], 1.6]]) { blur.uniforms.a.value = from.texture; blur.uniforms.step.value.set(k / to.width, 0); this.pass(gl, blur, side); blur.uniforms.a.value = side.texture; blur.uniforms.step.value.set(0, k / to.height); this.pass(gl, blur, to); }
+    this.pass(gl, this.add, null);
+  }
 }
 
 export class Ink {
