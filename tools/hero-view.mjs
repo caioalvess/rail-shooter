@@ -1,0 +1,6 @@
+import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+const ROOT = new URL('../public/', import.meta.url), THREE = new URL('../node_modules/three/', import.meta.url), TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', glb: 'model/gltf-binary' };
+const FILES = { '/': [ROOT, 'hero.html'], ...Object.fromEntries(['hero.js', 'hero-art.js', 'hero-view.js', 'models/hero.glb', 'models/hand.glb'].map((f) => [`/${f}`, [ROOT, f]])), ...Object.fromEntries(['three.module.js', 'three.core.js'].map((f) => [`/${f}`, [THREE, `build/${f}`]])), ...Object.fromEntries(['loaders/GLTFLoader.js', 'utils/BufferGeometryUtils.js', 'utils/SkeletonUtils.js'].map((f) => [`/jsm/${f}`, [THREE, `examples/jsm/${f}`]])) };
+export const serve = (port) => new Promise((done) => { const s = http.createServer(async (q, r) => { const f = FILES[q.url.split('?')[0]]; if (!f) { r.writeHead(404).end(); return; } r.writeHead(200, { 'content-type': TYPES[f[1].split('.').at(-1)], 'cache-control': 'no-store' }).end(await readFile(new URL(f[1], f[0]))); }).listen(port, '127.0.0.1', () => done(s)); });
+if (process.argv[1]?.endsWith('hero-view.mjs')) { const port = Number(process.argv[2] ?? 8097); await serve(port); console.log(`http://localhost:${port}`); }
