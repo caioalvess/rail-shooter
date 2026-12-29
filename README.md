@@ -8,6 +8,7 @@ Já existe uma fase completa em blocos cinza: a câmera anda sozinha, para em tr
 
 - Toque no celular para lançar energia. Você tem 8.
 - Gire o pulso para trocar de poder. Reto é raio: gasta 1 e é instantâneo. Para a esquerda é fogo: gasta 2, demora um pouco e explode em área, até atrás de caixa. Para a direita é gelo: gasta 2, congela quem está perto da mira e o próximo golpe vale o dobro.
+- Ao trocar de poder, o mundo desacelera por cerca de 1 segundo enquanto as mãos fazem os selos. Esperar os selos deixa o próximo golpe de graça. Atirar no meio interrompe os selos e o golpe sai na hora.
 - A energia se espalha onde bate e volta sozinha: em cerca de 4 segundos se acertou, em 7 se errou. Derrubar um inimigo solta uma a mais.
 - Passe a mira nas luzes azuis para puxar a energia na hora.
 - O círculo em volta do inimigo fecha até ele atacar. Acerte antes.
@@ -49,13 +50,18 @@ As partidas ficam gravadas em `logs/`, só no computador. Os scripts em `test/` 
 
 ## Créditos
 
-Mãos 3D: modelo `generic-hand` do projeto [webxr-input-profiles](https://github.com/immersive-web/webxr-input-profiles). Licença em `public/models/LICENSE.md`.
+As mãos são próprias, esculpidas por `tools/hand.py`, que gera `public/models/hand.glb` (precisa de Python com numpy). Os selos e os golpes homenageiam Naruto, de Masashi Kishimoto. Projeto pessoal, sem fins comerciais.
 
 ## Testes
 
 - `npm test`: cálculos da mira e regras da fase
 - `npm run e2e`: jogo completo com um celular simulado (usa o Playwright instalado em `../bancada-visual`)
+- `node test/seals.mjs`: desenha cada selo de frente e pela visão do jogador em `test/shots/seals.png`
 - `node test/frames.mjs`: quadros por segundo na tela atual
+
+## Personagem
+
+`tools/hero.py` esculpe o corpo e a roupa em `public/models/hero.glb` (Python com numpy e o Blender, que reduz a malha). `node tools/hero-view.mjs` abre o visualizador em `http://localhost:8097`.
 
 ## Criar outra fase
 

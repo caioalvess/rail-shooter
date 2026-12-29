@@ -4,3 +4,5 @@ bin
 test/shots
 logs
 .tunnel-*.json
+
+__pycache__

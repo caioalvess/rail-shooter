@@ -1,7 +1,7 @@
 import { Tracker, Trail, EdgeSlip, CORNERS, calibrate, level, sensitivity, project, wrap } from './aim.js';
 import { Stage, RULES, POWERS } from './stage.js';
 import * as draw from './fx.js';
-import { SEAL } from './hands.js';
+import { RITE, SEALS } from './hands.js';
 import { Practice } from './practice.js';
 import { View } from './view.js';
 import stage1 from './stage1.js';
@@ -25,7 +25,7 @@ try { span = TV ? null : JSON.parse(store.get('span') ?? 'null'); } catch {}
 let sens = Number(store.get('sens')) || (TV ? 1 : 1.15), sensShown = 0;
 const fromSpan = () => sensitivity(level({ yaw: 0, pitch: 0, ...span }, innerWidth / innerHeight), sens);
 let mode = 'join', cal = span && fromSpan(), aligned = false, firstCorner = null, mouse = false, connected = false, centering = false, notice = '', debug = false;
-let cursor = { x: 0.5, y: 0.5 }, clock = 0, prev = performance.now(), fx = [], buttons = [], lockUntil = 0, holdUntil = 0, dry = false, roll = 0, rollBase = null, castAt = -1e9, gainAt = -1e9, power = 'ray', powerAt = -1e9, castPower = 'ray', showHands = true, hurtAt = -1e9, emptyAt = -1e9, session = null;
+let cursor = { x: 0.5, y: 0.5 }, clock = 0, prev = performance.now(), fx = [], buttons = [], lockUntil = 0, pace = 1, holdUntil = 0, dry = false, roll = 0, rollBase = null, castAt = -1e9, gainAt = -1e9, power = 'ray', powerAt = -1e9, rite = false, riteAt = {}, lastRite = -1e9, charged = false, landed = 0, castPower = 'ray', showHands = true, hurtAt = -1e9, emptyAt = -1e9, session = null;
 const seen = new Set();
 
 let rec = [];
@@ -111,7 +111,7 @@ function setMode(m) { mode = m; $('join').hidden = m !== 'join'; if (PHONE_TEXT[
 
 function newGame() {
   game = practice ? new Practice(ROUND) : new Stage(stage1, W / H);
-  if (!practice) { view.load(game); const c = new OffscreenCanvas(64, 64).getContext('2d'); for (const p of Object.keys(POWERS)) draw.title(c, p, W, H, 0.5); }
+  if (!practice) { view.load(game); const c = new OffscreenCanvas(64, 64).getContext('2d'); for (const p of Object.keys(POWERS)) { draw.title(c, p, W, H, 0.5); draw.signs(c, p, SEALS[p], 9, W, H, 0, 1); } }
   fx = []; hurtAt = emptyAt = -1e9;
   quick({ k: 'ammo', n: 1 });
   setMode('play');
@@ -183,14 +183,27 @@ function choosePower(now) {
   const d = mouse ? roll : wrap(roll - (rollBase ?? 0));
   const next = d < -TWIST ? 'fire' : d > TWIST ? 'ice' : Math.abs(d) < UNTWIST ? 'ray' : power;
   if (next === power) return;
-  power = next; powerAt = now; note('power', power, Math.round(d));
+  power = next; powerAt = now; charged = false; landed = 0;
+  rite = now - lastRite > 2500 && now - (riteAt[next] ?? -1e9) > 6000;
+  if (rite) lastRite = riteAt[next] = now;
+  note('power', power, Math.round(d));
   sounds.seal();
+}
+
+const SLOW = 0.3;
+function flow(now) {
+  if (!rite) return 1;
+  const age = now - powerAt, k = Math.min(1, age / 90) * (1 - Math.min(1, Math.max(0, (age - RITE.hold) / (RITE.end - RITE.hold)))), beats = RITE.beats[power];
+  while (landed < beats.length - 1 && age > beats[landed + 1]) { landed++; sounds.seal(landed); }
+  if (age > RITE.hold && !charged) { charged = true; sounds.release(power); }
+  if (age > RITE.end) rite = false;
+  return 1 - (1 - SLOW) * k;
 }
 
 function shoot(seenAt, now) {
   const a = trail.at(seenAt);
   if (!a) return;
-  const time = game.time - (now - seenAt), x = +a.x.toFixed(4), y = +a.y.toFixed(4);
+  const time = game.time - (now - seenAt) * pace, x = +a.x.toFixed(4), y = +a.y.toFixed(4);
   if (practice) {
     note('shot', x, y, game.targets.map((t) => { const q = game.where(t, time, 1, 1); return [+q.x.toFixed(4), +q.y.toFixed(4), +t.r.toFixed(3), t.amp ? 1 : 0]; }));
     const h = game.shoot(a, time, W, H);
@@ -199,11 +212,12 @@ function shoot(seenAt, now) {
     return;
   }
   note('shot', x, y, game.enemies.filter((e) => e.phase !== 'wait').map((e) => { const q = game.toScreen(game.aimPoint(e, time), time); return [+q.x.toFixed(4), +q.y.toFixed(4), +(game.parts(e, time)[0].r * q.scale || 0).toFixed(3), e.phase === 'aim' ? 0 : 1, e.type, e.phase]; }));
-  const h = game.shoot(a.x, a.y, time, power);
+  const h = game.shoot(a.x, a.y, time, power, charged);
   note('result', h.result, h.part, game.energy, game.life, power);
   if (h.result === 'empty') { emptyAt = now; return; }
   if (h.result === 'none') return;
-  castAt = now; castPower = power;
+  castAt = now; castPower = power; charged = false;
+  if (rite) { rite = false; powerAt = -1e9; }
   fx.push({ cast: power, seed: now % 1000, p: h.p, t: now, text: h.points && (h.part === 'head' ? `Cabeça +${h.points}` : `+${h.points}`), dull: h.result === 'clink' });
 }
 
@@ -227,13 +241,15 @@ function sound(type, from, to, ms, volume, wait = 0) {
   v.connect(audio.destination); o.start(t); o.stop(end);
 }
 const sounds = {
-  ray: () => { sound('noise', 9000, 700, 170, 0.35); sound('sawtooth', 1800, 90, 130, 0.16); },
-  fire: () => { sound('noise', 500, 2600, 260, 0.45); sound('sine', 150, 60, 260, 0.35); },
-  ice: () => { sound('noise', 9000, 5000, 240, 0.16); [1900, 2500, 3200].forEach((f, i) => sound('triangle', f, f * 0.8, 170, 0.09, i * 40)); },
+  ray: () => { sounds.birds(9, 0.1); sound('noise', 9000, 700, 170, 0.35); sound('sawtooth', 1800, 90, 130, 0.16); },
+  fire: () => { sound('noise', 300, 3200, 480, 0.6); sound('noise', 900, 200, 620, 0.35, 120); sound('sine', 130, 48, 420, 0.4); },
+  ice: () => { sound('sawtooth', 210, 70, 420, 0.12); sound('noise', 1400, 300, 420, 0.3); sound('noise', 9000, 5000, 240, 0.16); [1900, 2500, 3200].forEach((f, i) => sound('triangle', f, f * 0.8, 170, 0.09, i * 40)); },
   blast: () => { sound('noise', 1800, 60, 520, 0.7); sound('sine', 120, 32, 420, 0.5); },
   freeze: () => sound('triangle', 2600, 3600, 140, 0.1),
   shatter: () => { sound('noise', 12000, 3000, 220, 0.35); sound('triangle', 3400, 1500, 160, 0.14); },
-  seal: () => { sound('noise', 3000, 1200, 60, 0.3); sound('sine', 330, 660, 200, 0.16, 50); },
+  seal: (n = 0) => { sound('noise', 3000, 1200, 60, 0.35); sound('sine', 330 * 1.12 ** n, 620 * 1.12 ** n, 150, 0.14, 25); },
+  birds: (n, volume) => { for (let i = 0; i < n; i++) { const f = 3200 + 2200 * Math.random(); sound('sine', f, f * (1.25 + 0.3 * Math.random()), 34, volume, i * 27 + 12 * Math.random()); } },
+  release: (kind) => { if (kind === 'ray') sounds.birds(16, 0.07); sound('noise', 400, 4000, 260, 0.3); sound('sine', 180, 720, 320, 0.24); },
   hit: () => sound('triangle', 880, 1500, 110, 0.25),
   miss: () => sound('square', 170, 60, 140, 0.2),
   kill: () => { sound('triangle', 700, 1500, 110, 0.25); sound('sawtooth', 300, 60, 260, 0.12); },
@@ -273,14 +289,16 @@ function incoming() { const m = game.motes?.find((x) => x.fly); return m && spot
 function aura(now) {
   if (!showHands || !view.hands.left) return;
   const px = (p) => ({ x: p.x * W, y: p.y * H }), since = now - powerAt;
-  draw.handAura(g, power, px(view.hands.store()), view.hands.tips().map(px), H, now / 1000, view.hands.energy, Math.max(0, 1 - since / 400));
-  if (since < SEAL) { const c = Math.sin(Math.PI * since / SEAL); draw.star(g, W / 2, H * 0.84, H * 0.11 * c, 10, Math.floor(since / 45), draw.TONES[power], 0.9); }
+  if (view.hands.seal < 0.5) draw.handAura(g, power, px(view.hands.spark()), view.hands.tips().map(px), H, now / 1000, view.hands.energy, Math.max(0, 1 - since / 400));
+  if (rite && since > RITE.hold && since < RITE.hold + 160) draw.star(g, W / 2, H * 0.56, H * 0.3 * (since - RITE.hold + 60) / 220, 14, 3, draw.TONES[power], 1 - (since - RITE.hold) / 160);
+  if (rite) draw.signs(g, power, SEALS[power], landed, W, H, since - RITE.beats[power][landed], Math.min(1, Math.max(0, (RITE.end - since) / 200)));
+  if (!rite && since < RITE.quick) { const c = Math.sin(Math.PI * since / RITE.quick); draw.star(g, W / 2, H * 0.84, H * 0.11 * c, 10, Math.floor(since / 45), draw.TONES[power], 0.9); }
 }
 
 function spells(now) {
-  const from = view.hands.muzzle(), a = { x: from.x * W, y: from.y * H };
+  const from = view.hands.muzzle(), a = { x: from.x * W, y: from.y * H }, mouth = { x: W / 2, y: H * 0.98 };
   for (const e of game.enemies) if (e.frozen > 0) { const q = game.toScreen(game.center(e)); if (q.depth > 0.5) draw.crystals(g, q.x * W, q.y * H, Math.min(0.85 * q.scale, 0.13) * H, e.frozen, e.at[0]); }
-  for (const b of game.blasts) { const q = game.toScreen(game.blastPoint(b)); if (q.depth > 0.3) draw.fireball(g, a, { x: q.x * W, y: q.y * H }, Math.min(1, (game.time - b.born) / (b.at - b.born)), H, now / 1000, q.scale); }
+  for (const b of game.blasts) { const q = game.toScreen(game.blastPoint(b)); if (q.depth > 0.3) draw.fireball(g, mouth, { x: q.x * W, y: q.y * H }, Math.min(1, (game.time - b.born) / (b.at - b.born)), H, now / 1000, q.scale); }
   for (const f of fx) {
     const q = f.p && game.toScreen(f.p), age = now - f.t;
     if (!q || q.depth < 0.3) continue;
@@ -288,6 +306,7 @@ function spells(now) {
     if (f.cast && age < 130) draw.speedLines(g, W, H, to.x, to.y, age / 130, draw.TONES[f.cast][2]);
     if (f.cast === 'ray' && age < 170) draw.lightning(g, a, to, age / 170, H, f.seed);
     if (f.cast === 'ice' && age < 320) draw.iceFan(g, a, to, age / 320, H, f.seed);
+    if (f.cast === 'ice' && age < 560) draw.dragon(g, a, to, age / 560, H);
     if (f.blast) draw.explosion(g, to.x, to.y, POWERS.fire.radius * q.scale * H, age / 500, f.seed);
     if (f.shatter && age < 420) draw.shatter(g, to.x, to.y, Math.min(0.8 * q.scale, 0.16) * H, age / 420, f.seed);
   }
@@ -351,7 +370,7 @@ function frame() {
   tel.frame = Math.max(tel.frame, now - tick); tick = now;
   const running = mode === 'play' && !centering && now >= holdUntil && (mouse || connected);
   if (running) {
-    clock += dt; if (practice) game.update(dt, W, H); else game.update(dt, cursor);
+    clock += dt; if (practice) game.update(dt, W, H); else { pace = flow(now); game.update(dt * pace, cursor); }
     if (!practice) react(now);
     if (game.done || game.phase === 'dead' || (game.phase === 'clear' && (game.endedAt ??= clock) < clock - 1600)) finish();
   } else if (mode === 'over') { clock += dt; if (!practice) game.update(dt); }
@@ -364,7 +383,7 @@ function frame() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   fx = fx.filter((f) => now - f.t < 500);
   const world = !practice && game && ['play', 'over', 'center'].includes(mode);
-  if (world) { view.render(game, showHands && mode === 'play' && { x: cursor.x, y: cursor.y, twist: mouse ? roll : wrap(roll - (rollBase ?? 0)), down: slip.down, cast: castAt, castPower, power, since: now - powerAt, incoming: incoming(), gain: gainAt, now, dt }); g.clearRect(0, 0, W, H); } else { g.fillStyle = '#15181d'; g.fillRect(0, 0, W, H); }
+  if (world) { view.render(game, showHands && mode === 'play' && { x: cursor.x, y: cursor.y, twist: mouse ? roll : wrap(roll - (rollBase ?? 0)), down: slip.down, cast: castAt, castPower, power, since: now - powerAt, long: rite, charged, incoming: incoming(), gain: gainAt, now, dt }); g.clearRect(0, 0, W, H); } else { g.fillStyle = '#15181d'; g.fillRect(0, 0, W, H); }
   if (world && (mode !== 'play' || centering)) { g.fillStyle = '#15181dbb'; g.fillRect(0, 0, W, H); }
 
   if (mode === 'corner0' || mode === 'corner1') {
@@ -382,8 +401,8 @@ function frame() {
   if (mode === 'play' && !practice) {
     if (now - hurtAt < 350) { g.fillStyle = `rgba(255,40,30,${0.45 * (1 - (now - hurtAt) / 350)})`; g.fillRect(0, 0, W, H); }
     if (dry !== !game.energy) { dry = !game.energy; quick({ k: 'ammo', n: game.energy }); }
-    spells(now); warnings(); motes(); aura(now); hud(now);
-    const shown = (now - powerAt - SEAL * 0.8) / 700;
+    spells(now); g.globalAlpha = rite ? 0.45 : 1; warnings(); g.globalAlpha = 1; motes(); aura(now); hud(now);
+    const shown = (now - powerAt - (now - lastRite < 1700 ? 1e9 : RITE.quick * 0.8)) / 700;
     if (shown > 0 && shown < 1) draw.title(g, power, W, H, shown);
   }
   if (mode === 'play' && now < holdUntil) text('Continuando', W / 2, H * 0.4, 0.07);
@@ -449,7 +468,8 @@ addEventListener('keydown', (e) => {
 
 if (query.has('test')) window.__game = {
   get game() { return game; },
-  view, get power() { return power; }, set roll(v) { roll = v; },
+  fresh() { riteAt = {}; lastRite = -1e9; },
+  view, get pace() { return pace; }, get rite() { return rite; }, get charged() { return charged; }, get power() { return power; }, set roll(v) { roll = v; },
   get s() {
     const base = { mode, cal, aligned, sens, cursor, direct: isDirect(), rtt, hz: samples.length, W, H, stats: game?.stats };
     if (practice) return { ...base, targets: game ? game.targets.map((t) => ({ ...game.where(t, game.time, W, H), r: t.r * H, amp: t.amp })) : [] };

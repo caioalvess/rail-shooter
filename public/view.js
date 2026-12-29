@@ -11,7 +11,7 @@ export class View {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.camera = new THREE.PerspectiveCamera(RULES.fov, 1, 0.1, 120);
     this.camera.rotation.order = 'YXZ';
-    this.hands = new Hands(); this.gl.autoClear = false;
+    this.hands = new Hands(); this.hands.ready.then(() => this.hands.warm(this.gl)); this.gl.autoClear = false; this.gl.shadowMap.enabled = true;
     this.cube = new THREE.BoxGeometry(1, 1, 1);
     this.ball = new THREE.IcosahedronGeometry(1, 2);
     this.disc = new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2);

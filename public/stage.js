@@ -221,6 +221,7 @@ export class Stage {
   }
 
   scatter(h, amount) {
+    if (amount <= 0) return;
     const s = this.toScreen(h.p), a = this.random() * Math.PI * 2, far = 0.1 + 0.07 * this.random();
     const x = clamp(s.x + Math.cos(a) * far / this.aspect, 0.08, 0.92), y = clamp(s.y + Math.sin(a) * far, 0.12, 0.72);
     const ray = this.ray(x, y, this.time), depth = Math.min(s.depth, 14);
@@ -330,28 +331,28 @@ export class Stage {
     if (struck) { s.hits++; s.streak++; s.best = Math.max(s.best, s.streak); } else s.streak = 0;
   }
 
-  shoot(x, y, t = this.time, power = 'ray') {
+  shoot(x, y, t = this.time, power = 'ray', free = false) {
     if (this.phase === 'dead' || this.phase === 'clear') return { result: 'none' };
-    const { cost } = POWERS[power];
+    const cost = free ? 0 : POWERS[power].cost;
     if (this.energy < cost) { this.emit('empty'); return { result: 'empty' }; }
     this.energy -= cost;
     const counts = this.phase === 'fight' && this.enemies.length > 0;
     if (counts) this.stats.shots++;
     const h = this.trace(x, y, t);
     this.emit('cast', { power, p: h.p });
-    if (power === 'fire') return this.throwFire(h, counts);
-    if (power === 'ice') return this.castIce(x, y, t, h, counts);
-    if (!h.e) { if (counts) this.score(false); this.scatter(h, 1); this.emit('miss', { p: h.p }); return { result: 'miss', p: h.p }; }
-    if (h.part === 'armor') { this.stats.hits++; this.scatter(h, 1); this.emit('clink', { p: h.p }); return { result: 'clink', p: h.p }; }
+    if (power === 'fire') return this.throwFire(h, counts, cost);
+    if (power === 'ice') return this.castIce(x, y, t, h, counts, cost);
+    if (!h.e) { if (counts) this.score(false); this.scatter(h, cost); this.emit('miss', { p: h.p }); return { result: 'miss', p: h.p }; }
+    if (h.part === 'armor') { this.stats.hits++; this.scatter(h, cost); this.emit('clink', { p: h.p }); return { result: 'clink', p: h.p }; }
     this.score(true);
     const { dead, points } = this.strike(h.e, h.part === 'head' ? 2 : 1, h.part, h.p);
-    this.scatter(h, dead ? 2 : 1);
+    this.scatter(h, cost + (dead ? 1 : 0));
     return { result: dead ? 'kill' : 'hit', part: h.part, points, p: h.p };
   }
 
-  throwFire(h, counts) {
+  throwFire(h, counts, cost) {
     const flight = clamp(h.depth / POWERS.fire.speed * 1000, 120, 900);
-    this.blasts.push({ p: h.p, e: h.e, part: h.part, off: h.e && this.center(h.e).map((v, i) => h.p[i] - v), counts, born: this.time, at: this.time + flight });
+    this.blasts.push({ p: h.p, e: h.e, part: h.part, cost, off: h.e && this.center(h.e).map((v, i) => h.p[i] - v), counts, born: this.time, at: this.time + flight });
     return { result: 'thrown', p: h.p };
   }
 
@@ -366,11 +367,11 @@ export class Stage {
     if (b.counts || open.length) this.score(open.length > 0);
     let kills = 0;
     for (const e of open) if (!e.gone) { const at = this.center(e), r = this.strike(e, damage, e.type === 'boss' ? 'core' : 'body', at); kills += r.dead; this.emit('points', { p: at, points: r.points }); }
-    this.scatter({ p, e: open[0] }, POWERS.fire.cost + kills);
+    this.scatter({ p, e: open[0] }, b.cost + kills);
   }
 
-  castIce(x, y, t, h, counts) {
-    const { reach, freeze, hold, cost } = POWERS.ice, caught = [];
+  castIce(x, y, t, h, counts, cost) {
+    const { reach, freeze, hold } = POWERS.ice, caught = [];
     for (const e of [...this.enemies]) {
       if (e.phase === 'wait' || e.phase === 'hide' || e.gone) continue;
       const q = this.toScreen(this.aimPoint(e, t), t);
