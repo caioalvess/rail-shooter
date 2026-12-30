@@ -3,6 +3,6 @@ bin
 .browser
 test/shots
 logs
-.tunnel-*.json
+.tunnel-*
 
 __pycache__

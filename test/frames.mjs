@@ -4,7 +4,7 @@ const { chromium } = createRequire(new URL('../../bancada-visual/package.json', 
 const PORT = '8096', srv = spawn(process.execPath, ['server.mjs', '--local'], { env: { ...process.env, PORT } });
 let browser;
 try {
-  await new Promise((r) => srv.stdout.on('data', (d) => /play\?k=/.test(String(d)) && r()));
+  await new Promise((r) => srv.stdout.on('data', (d) => /\/play\//.test(String(d)) && r()));
   browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--start-fullscreen'] });
   const p = await (await browser.newContext({ viewport: null })).newPage();
   await p.goto(`http://localhost:${PORT}/?tv&test`); await p.waitForSelector('#qr svg', { timeout: 8000 }); await p.keyboard.press('m'); if (!process.argv.includes('--cold')) await p.mouse.click(300, 300);

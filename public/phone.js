@@ -1,6 +1,6 @@
 import { pointing, rolling } from './aim.js';
 const $ = (id) => document.getElementById(id);
-const key = new URLSearchParams(location.search).get('k');
+const key = location.pathname.split('/')[2] || new URLSearchParams(location.search).get('k');
 let ws, pc, aimCh, ctlCh, seq = 0, started = false, gotMotion = false, audio, lock, replaced = false, dry = false;
 const session = Math.random().toString(36).slice(2);
 

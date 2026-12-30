@@ -4,7 +4,7 @@ const { chromium } = createRequire(new URL('../../bancada-visual/package.json', 
 const PORT = '8094', srv = spawn(process.execPath, ['server.mjs', '--local'], { env: { ...process.env, PORT } });
 let browser;
 try {
-  await new Promise((r) => srv.stdout.on('data', (d) => /play\?k=/.test(String(d)) && r()));
+  await new Promise((r) => srv.stdout.on('data', (d) => /\/play\//.test(String(d)) && r()));
   browser = await chromium.launch({ channel: 'chrome' });
   const p = await browser.newPage({ viewport: { width: 1900, height: 1000 } });
   p.on('pageerror', (e) => { console.log('ERR', e.message); process.exitCode = 1; }); p.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log('LOG', m.text().slice(0, 900)));

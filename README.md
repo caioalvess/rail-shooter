@@ -38,13 +38,15 @@ Na TV, ligue o Modo Jogo. O script deixa só a TV ligada, na maior taxa de atual
 
 ## Como funciona
 
-- O Safari só libera o sensor de movimento em HTTPS, por isso a página do celular chega por um túnel da Cloudflare. A mira vai direto pelo Wi-Fi, via WebRTC. O túnel fica de reserva.
+- O Safari só libera o sensor de movimento em HTTPS. O computador serve a página do celular direto pelo Wi-Fi, na porta 8443, com o certificado público do [local-ip.sh](https://local-ip.sh). A mira também vai direto, via WebRTC.
+- Se o Wi-Fi direto não funcionar, o jogo abre um túnel da Cloudflare. Se ela falhar, tenta localhost.run, Serveo e Pinggy. `node server.mjs --tunnel` pula o Wi-Fi direto.
+- O código só aparece depois que o endereço responde nesta rede.
 - Cada tiro vai pelos dois caminhos e a tela descarta o repetido.
 - Os dois tiros de calibração dão o centro e o tamanho da tela em graus. A proporção da tela corrige o erro de cada tiro.
 - O filtro da mira segura o tremor da mão parada e solta quando ela se move rápido. Falhas curtas do Wi-Fi viram um deslize, sem salto.
 - O tiro é julgado pelo que o jogador via na tela naquele instante.
 - Enquanto o jogo roda, o Windows adia a busca por redes Wi-Fi, que trava a conexão.
-- O túnel continua vivo depois que o jogo fecha, então reabrir mostra o mesmo QR code na hora.
+- O túnel da Cloudflare continua vivo depois que o jogo fecha, então reabrir mostra o mesmo QR code na hora.
 
 As partidas ficam gravadas em `logs/`, só no computador. Os scripts em `test/` leem essas gravações para medir atraso e precisão.
 

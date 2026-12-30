@@ -4,11 +4,11 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 const { chromium } = createRequire(new URL('../../bancada-visual/package.json', import.meta.url))('playwright');
 fs.mkdirSync('test/shots', { recursive: true });
-const PORT = '8098', srv = spawn(process.execPath, ['server.mjs', '--local'], { env: { ...process.env, PORT } });
+const PORT = '8097', srv = spawn(process.execPath, ['server.mjs', '--local'], { env: { ...process.env, PORT } });
 const errors = [];
 let browser;
 try {
-  const url = await new Promise((r) => srv.stdout.on('data', (d) => { const m = String(d).match(/http:\S+\/play\?k=\w+/); if (m) r(m[0]); }));
+  const url = await new Promise((r) => srv.stdout.on('data', (d) => { const m = String(d).match(/http:\S+\/play\/\w+/); if (m) r(m[0]); }));
   browser = await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
   const tv = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
   const ph = await (await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true })).newPage();

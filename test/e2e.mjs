@@ -8,7 +8,7 @@ const srv = spawn(process.execPath, ['server.mjs', '--local'], { env: { ...proce
 const errors = [];
 let browser;
 try {
-  const url = await new Promise((r) => srv.stdout.on('data', (d) => { const m = String(d).match(/http:\S+\/play\?k=\w+/); if (m) r(m[0]); }));
+  const url = await new Promise((r) => srv.stdout.on('data', (d) => { const m = String(d).match(/http:\S+\/play\/\w+/); if (m) r(m[0]); }));
   browser = await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
   const tv = await (await browser.newContext({ viewport: { width: 1440, height: 810 } })).newPage();
   const ph = await (await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true })).newPage();
